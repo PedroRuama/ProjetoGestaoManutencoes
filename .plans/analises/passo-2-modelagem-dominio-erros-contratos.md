@@ -6,7 +6,7 @@ Orientar a implementação do Model da aplicação a partir exclusivamente do **
 
 O resultado do Passo 2 deve permitir testar as invariantes das US17–US21 exclusivamente em memória. Também deve fornecer exceções de domínio e o contrato de armazenamento que serão consumidos, respectivamente, pela Facade no Passo 5 do plano e pelo adaptador de arquivos no Passo 4.
 
-Esta análise não implementa as classes. Ela detalha as assinaturas, responsabilidades, arquivos e testes recomendados.
+**Estado: CONCLUÍDO em 2026-12-01.** As classes, contratos, exports e testes descritos nesta análise estão implementados. Após a entrega inicial, o documento foi atualizado para incorporar os ACs oficiais de US17 e US18.
 
 ### 2. Contexto atual
 
@@ -19,6 +19,14 @@ O Passo 1 está concluído no código atual:
 - a conexão MySQL está isolada em `condominio/infra/banco/conexao.py` e não deve ser importada pelo domínio;
 - as configurações de upload existem em `condominio/config.py`, mas o domínio não deve ler `current_app` nem variáveis de ambiente;
 - `condominio/apresentacao/erros.py` trata apenas erros HTTP genéricos. O mapeamento das novas exceções de domínio para HTTP pertence ao Passo 6, não a este passo.
+
+Situação após a implementação:
+
+- enums e exceções: `Manutencoes/condominio/dominio/enums.py` e `excecoes.py`;
+- agregados: `Manutencoes/condominio/dominio/entidades/`;
+- contrato/política de upload: `Manutencoes/condominio/dominio/contratos/armazenamento.py`;
+- API pública: `Manutencoes/condominio/dominio/__init__.py`;
+- testes: `Manutencoes/tests/dominio/`, com 27 cenários aprovados após a adequação aos ACs oficiais.
 
 O modelo de referência desta análise é somente a seção **“Diagrama de classes revisado”** de `.plans/2026-11-30-mvp-gestao-manutencoes-condominio.md`. Todos os atributos, métodos, multiplicidades e dependências analisados abaixo partem dessa seção do plano.
 
@@ -91,7 +99,7 @@ Criar enums baseados em `str` para facilitar serialização futura sem aceitar v
 
 ```python
 class StatusManutencao(str, Enum):
-    PROGRAMADA = "PROGRAMADA"
+    AGENDADA = "AGENDADA"
     EM_ANDAMENTO = "EM_ANDAMENTO"
     ATRASADA = "ATRASADA"
     CONCLUIDA = "CONCLUIDA"
@@ -106,6 +114,8 @@ class StatusVotacao(str, Enum):
     ENCERRADA = "ENCERRADA"
 
 ```
+
+Também deve existir `TipoDocumento(str, Enum)` com `ORCAMENTO` e `NOTA_FISCAL`, conforme AC 18.2.
 
 `StatusChamado` contém apenas `ABERTO` neste MVP porque triagem e mudança de estado foram explicitamente excluídas. Novos estados só devem entrar quando a história correspondente existir.
 
@@ -157,9 +167,9 @@ O adaptador local do Passo 4 implementará esse protocolo. Limites vindos de `co
 
 - **Localização proposta:** `entidades/manutencao.py`.
 - **Entrada:** título, tipo, `data_prevista`, descrição, `prazo_estimado`, autor e status opcional.
-- **Processamento:** normaliza espaços externos, define `PROGRAMADA` por padrão e chama `validar_cronograma()`.
+- **Processamento:** normaliza espaços externos, rejeita data prevista passada, define `AGENDADA` por padrão e chama `validar_cronograma()`.
 - **Saída:** uma `Manutencao` válida, com ID ausente e lista de documentos vazia.
-- **Regras:** campos textuais obrigatórios; datas do tipo `date`; `prazo_estimado >= data_prevista`.
+- **Regras:** AC 17.1 exige ao menos descrição e data prevista; o modelo atual também mantém título, tipo e prazo; AC 17.2 rejeita data prevista passada; `prazo_estimado >= data_prevista`; AC 17.3 define status inicial `AGENDADA`.
 
 Assinatura proposta:
 
@@ -174,6 +184,7 @@ def criar(
     descricao: str,
     prazo_estimado: date,
     criado_por: int,
+    hoje: date | None = None,
 ) -> "Manutencao": ...
 ```
 
@@ -186,7 +197,7 @@ def criar(
 
 #### `Manutencao.esta_visivel_no_acompanhamento()`
 
-- **Processamento:** compara o enum com `{PROGRAMADA, EM_ANDAMENTO, ATRASADA}`.
+- **Processamento:** compara o enum com `{AGENDADA, EM_ANDAMENTO, ATRASADA}`.
 - **Saída:** `bool`.
 - **Uso futuro:** Facade/repository aplicarão a mesma regra na listagem da US19.
 
@@ -207,8 +218,8 @@ def criar(
 
 #### `Documento.validar_upload(...)`
 
-- **Entrada:** metadados e uma política explícita (`formatos_permitidos`, `tamanho_maximo`).
-- **Processamento:** rejeita nome vazio, tamanho `<= 0`, tamanho excedido e MIME/extensão não permitidos.
+- **Entrada:** metadados e uma política explícita para PDF/JPG/JPEG/PNG com limite de 10 MiB.
+- **Processamento:** rejeita nome vazio, tamanho `<= 0`, tamanho acima de 10 MiB, MIME/extensão não permitidos e tipo diferente de `ORCAMENTO`/`NOTA_FISCAL`.
 - **Saída:** `None` ou `ValidacaoErro`.
 - **Limite do passo:** não lê bytes nem detecta MIME real; isso cabe ao adaptador do Passo 4. A entidade valida os metadados produzidos pelo adaptador.
 
@@ -296,22 +307,24 @@ def abrir(
 
 ### 5. Arquivos envolvidos
 
+Todos os arquivos listados como `CRIAR`/`MODIFICAR` nesta seção foram efetivamente entregues nos caminhos abaixo. Os ajustes posteriores dos ACs 17.2, 17.3, 18.1 e 18.2 devem ser aplicados sobre esses mesmos arquivos, sem criar uma segunda modelagem.
+
 | Operação | Caminho | Situação atual | Responsabilidade |
 |---|---|---|---|
 | MODIFICAR | `Manutencoes/condominio/dominio/__init__.py` | Existe apenas como marcador | Exportar a API pública essencial do domínio sem importar Flask/infra. |
-| CRIAR | `Manutencoes/condominio/dominio/enums.py` | Proposto | Estados controlados de manutenção, chamado e votação. |
-| CRIAR | `Manutencoes/condominio/dominio/excecoes.py` | Proposto | Hierarquia de falhas previsíveis do domínio. |
-| CRIAR | `Manutencoes/condominio/dominio/entidades/__init__.py` | Proposto | Exports das entidades. |
-| CRIAR | `Manutencoes/condominio/dominio/entidades/manutencao.py` | Proposto | Agregado de manutenção e cronograma. |
-| CRIAR | `Manutencoes/condominio/dominio/entidades/documento.py` | Proposto | Metadados/visibilidade de documentos. |
-| CRIAR | `Manutencoes/condominio/dominio/entidades/chamado.py` | Proposto | Reporte e coleção de fotos. |
-| CRIAR | `Manutencoes/condominio/dominio/entidades/votacao.py` | Proposto | Votação, opções, votos e resultado. |
-| CRIAR | `Manutencoes/condominio/dominio/contratos/__init__.py` | Proposto | Exports dos contratos. |
-| CRIAR | `Manutencoes/condominio/dominio/contratos/armazenamento.py` | Proposto | Porta independente para arquivos. |
-| CRIAR | `Manutencoes/tests/dominio/test_manutencao.py` | Proposto | Invariantes US17/US19. |
-| CRIAR | `Manutencoes/tests/dominio/test_documento.py` | Proposto | Metadados e visibilidade US18/US19. |
-| CRIAR | `Manutencoes/tests/dominio/test_chamado.py` | Proposto | Descrição, fotos e protocolo US20. |
-| CRIAR | `Manutencoes/tests/dominio/test_votacao.py` | Proposto | Opções, janela, voto e resultado US21. |
+| CRIAR | `Manutencoes/condominio/dominio/enums.py` | Concluído | Estados controlados e tipo do documento. |
+| CRIAR | `Manutencoes/condominio/dominio/excecoes.py` | Concluído | Hierarquia de falhas previsíveis do domínio. |
+| CRIAR | `Manutencoes/condominio/dominio/entidades/__init__.py` | Concluído | Exports das entidades. |
+| CRIAR | `Manutencoes/condominio/dominio/entidades/manutencao.py` | Concluído | Agregado de manutenção, rejeição de data passada e status inicial `AGENDADA`. |
+| CRIAR | `Manutencoes/condominio/dominio/entidades/documento.py` | Concluído | Metadados, tipo controlado, vínculo e visibilidade. |
+| CRIAR | `Manutencoes/condominio/dominio/entidades/chamado.py` | Concluído | Reporte e coleção de fotos. |
+| CRIAR | `Manutencoes/condominio/dominio/entidades/votacao.py` | Concluído | Votação, opções, votos e resultado. |
+| CRIAR | `Manutencoes/condominio/dominio/contratos/__init__.py` | Concluído | Exports dos contratos. |
+| CRIAR | `Manutencoes/condominio/dominio/contratos/armazenamento.py` | Concluído | Porta independente e política de arquivos. |
+| CRIAR | `Manutencoes/tests/dominio/test_manutencao.py` | Concluído | Invariantes US17/US19. |
+| CRIAR | `Manutencoes/tests/dominio/test_documento.py` | Concluído | Metadados e visibilidade US18/US19. |
+| CRIAR | `Manutencoes/tests/dominio/test_chamado.py` | Concluído | Descrição, fotos e protocolo US20. |
+| CRIAR | `Manutencoes/tests/dominio/test_votacao.py` | Concluído | Opções, janela, voto e resultado US21. |
 | REUTILIZAR | `Manutencoes/condominio/config.py` | Implementado no Passo 1 | Fonte dos limites na camada de composição; não importar no domínio. |
 | REUTILIZAR | `Manutencoes/condominio/infra/banco/conexao.py` | Implementado no Passo 1 | Será usado no Passo 3, mas não participa das entidades. |
 
@@ -329,7 +342,7 @@ classDiagram
         +str tipo
         +date data_prevista
         +str descricao
-        +StatusManutencao status
+        +StatusManutencao status = AGENDADA
         +date prazo_estimado
         +criar(...)
         +validar_cronograma()
@@ -432,7 +445,7 @@ classDiagram
 
 Arquivos: `dominio/enums.py`, `dominio/excecoes.py`.
 
-1. Definir os três enums indicados na seção 3: manutenção, chamado e votação.
+1. Definir os enums de manutenção, chamado, votação e `TipoDocumento`.
 2. Criar `ErroDominio` e as cinco subclasses com os nomes previstos no plano.
 3. Não incluir Flask, códigos HTTP ou mensagens HTML.
 4. Testar construção, igualdade com valores esperados e rejeição de valores desconhecidos.
@@ -445,7 +458,7 @@ Arquivos: `entidades/manutencao.py`, `entidades/documento.py`.
 2. Implementar `Manutencao.criar()` e `validar_cronograma()` com `prazo_estimado` como data final.
 3. Manter coleção privada de documentos e expor visualização imutável.
 4. Adicionar `esta_visivel_no_acompanhamento()` e `adicionar_documento()`.
-5. Não criar regra automática de atraso nem persistência.
+5. Rejeitar data prevista passada usando data corrente injetável e iniciar com `AGENDADA`; não criar regra automática de atraso nem persistência.
 
 #### Passo 3 — Implementar `Chamado` e `FotoChamado`
 
@@ -526,16 +539,19 @@ Arquivos: `tests/dominio/test_*.py`.
 
 #### Manutenção
 
-- criação válida resulta em `PROGRAMADA` e sem ID;
+- criação válida resulta em `AGENDADA` e sem ID;
+- data prevista anterior à data corrente é rejeitada;
 - título/tipo/descrição vazios geram `ValidacaoErro`;
 - `prazo_estimado < data_prevista` é rejeitado e igualdade é aceita;
-- somente `PROGRAMADA`, `EM_ANDAMENTO` e `ATRASADA` são visíveis;
+- somente `AGENDADA`, `EM_ANDAMENTO` e `ATRASADA` são visíveis;
 - documento de outra manutenção ou duplicado é rejeitado.
 
 #### Documento e fotos
 
 - tamanho zero, negativo ou acima da política é rejeitado;
 - MIME/extensão fora da política é rejeitado;
+- somente PDF/JPG/JPEG/PNG de até 10 MiB é aceito pela política de US18;
+- somente `ORCAMENTO` e `NOTA_FISCAL` são aceitos como tipo;
 - `eh_publico()` reflete a visibilidade;
 - metadado nunca expõe caminho absoluto;
 - `Chamado` rejeita zero fotos e quantidade acima da política.

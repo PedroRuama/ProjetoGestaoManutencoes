@@ -62,14 +62,22 @@ class Manutencao:
         descricao: str,
         prazo_estimado: date,
         criado_por: int,
+        hoje: date | None = None,
     ) -> Manutencao:
+        data_atual = hoje or date.today()
+        if type(data_atual) is not date:
+            raise ValidacaoErro("A data atual deve ser uma data válida.")
+        if type(data_prevista) is not date:
+            raise ValidacaoErro("Data prevista inválida.")
+        if data_prevista < data_atual:
+            raise ValidacaoErro("Não é permitido agendar manutenção no passado.")
         return cls(
             id_manutencao=None,
             titulo=titulo,
             tipo=tipo,
             data_prevista=data_prevista,
             descricao=descricao,
-            status=StatusManutencao.PROGRAMADA,
+            status=StatusManutencao.AGENDADA,
             prazo_estimado=prazo_estimado,
             criado_por=criado_por,
         )
@@ -90,7 +98,7 @@ class Manutencao:
 
     def esta_visivel_no_acompanhamento(self) -> bool:
         return self.status in {
-            StatusManutencao.PROGRAMADA,
+            StatusManutencao.AGENDADA,
             StatusManutencao.EM_ANDAMENTO,
             StatusManutencao.ATRASADA,
         }

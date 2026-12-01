@@ -4,7 +4,7 @@ from enum import Enum
 
 
 class StatusManutencao(str, Enum):
-    PROGRAMADA = "PROGRAMADA"
+    AGENDADA = "AGENDADA"
     EM_ANDAMENTO = "EM_ANDAMENTO"
     ATRASADA = "ATRASADA"
     CONCLUIDA = "CONCLUIDA"
@@ -19,3 +19,8 @@ class StatusVotacao(str, Enum):
     AGENDADA = "AGENDADA"
     ABERTA = "ABERTA"
     ENCERRADA = "ENCERRADA"
+
+
+class TipoDocumento(str, Enum):
+    ORCAMENTO = "ORCAMENTO"
+    NOTA_FISCAL = "NOTA_FISCAL"

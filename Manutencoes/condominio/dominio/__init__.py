@@ -19,6 +19,7 @@ from condominio.dominio.enums import (
     StatusChamado,
     StatusManutencao,
     StatusVotacao,
+    TipoDocumento,
 )
 from condominio.dominio.excecoes import (
     ConflitoErro,
@@ -46,6 +47,7 @@ __all__ = [
     "StatusChamado",
     "StatusManutencao",
     "StatusVotacao",
+    "TipoDocumento",
     "ValidacaoErro",
     "Votacao",
     "VotacaoEncerradaErro",

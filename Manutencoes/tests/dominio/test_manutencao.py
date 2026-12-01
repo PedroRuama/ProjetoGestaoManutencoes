@@ -7,6 +7,7 @@ from condominio.dominio import (
     Manutencao,
     PoliticaUpload,
     StatusManutencao,
+    TipoDocumento,
     ValidacaoErro,
 )
 
@@ -20,6 +21,7 @@ class ManutencaoTest(TestCase):
             "descricao": "Inspeção periódica dos equipamentos",
             "prazo_estimado": date(2026, 12, 12),
             "criado_por": 1,
+            "hoje": date(2026, 12, 1),
         }
         dados.update(alteracoes)
         return Manutencao.criar(**dados)
@@ -27,7 +29,7 @@ class ManutencaoTest(TestCase):
     def criar_documento(self, id_manutencao: int | None = None) -> Documento:
         return Documento.criar_metadados(
             id_manutencao=id_manutencao,
-            tipo_documento="Laudo",
+            tipo_documento=TipoDocumento.ORCAMENTO,
             nome_original="laudo.pdf",
             nome_armazenado="uuid.pdf",
             mime_type="application/pdf",
@@ -42,14 +44,14 @@ class ManutencaoTest(TestCase):
             ),
         )
 
-    def test_criar_define_status_programada_e_aceita_prazo_igual(self) -> None:
+    def test_criar_define_status_agendada_e_aceita_prazo_igual(self) -> None:
         manutencao = self.criar_manutencao(
             data_prevista=date(2026, 12, 10),
             prazo_estimado=date(2026, 12, 10),
         )
 
         self.assertIsNone(manutencao.id_manutencao)
-        self.assertIs(manutencao.status, StatusManutencao.PROGRAMADA)
+        self.assertIs(manutencao.status, StatusManutencao.AGENDADA)
 
     def test_rejeita_textos_vazios_e_prazo_anterior(self) -> None:
         for campo in ("titulo", "tipo", "descricao"):
@@ -69,10 +71,14 @@ class ManutencaoTest(TestCase):
         with self.assertRaises(ValidacaoErro):
             self.criar_manutencao(criado_por=True)
 
+    def test_rejeita_agendamento_em_data_passada(self) -> None:
+        with self.assertRaises(ValidacaoErro):
+            self.criar_manutencao(data_prevista=date(2026, 11, 30))
+
     def test_visibilidade_depende_somente_do_status(self) -> None:
         manutencao = self.criar_manutencao()
         visiveis = {
-            StatusManutencao.PROGRAMADA,
+            StatusManutencao.AGENDADA,
             StatusManutencao.EM_ANDAMENTO,
             StatusManutencao.ATRASADA,
         }
@@ -100,7 +106,7 @@ class ManutencaoTest(TestCase):
             tipo="Preventiva",
             data_prevista=date(2026, 12, 10),
             descricao="Revisão",
-            status=StatusManutencao.PROGRAMADA,
+            status=StatusManutencao.AGENDADA,
             prazo_estimado=date(2026, 12, 12),
             criado_por=1,
         )
