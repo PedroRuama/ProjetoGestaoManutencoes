@@ -1,7 +1,9 @@
+<!-- ```mermaid -->
+
+
+
 ```mermaid
 classDiagram
-
-    %% --- Entidades (Modelo) ---
     class Manutencao {
         -int idManutencao
         -String titulo
@@ -9,47 +11,60 @@ classDiagram
         -Date dataPrevista
         -String descricao
         -String status
-        -String prazoEstimado
+        -String prazo-estimado
+        +criar(dados)
+        +validarCronograma()
+        +estaVisivelNoAcompanhamento()
+        +adicionarDocumento(documento)
     }
-
     class Documento {
         -int idDocumento
         -String tipoDocumento
         -String formato
         -String caminhoArquivo
+        +validarUpload(arquivo)
+        +ehPublico()
     }
-
     class Chamado {
         -int idChamado
         -int idMorador
         -String descricao
         -String caminhoFoto
         -String status
+        +abrir(dados, fotos)
+        +validarDescricao()
+        +gerarProtocolo()
     }
-
+    class FotoChamado
     class Votacao {
         -int idVotacao
         -Date dataInicio
         -Date dataFim
         -String statusVotacao
-        +computarVoto()
+        +criar(opcoes, dataFim)
+        +validarOpcoes()
+        +estaAberta(agora)
+        +estaEncerrada(agora)
     }
-
-    %% --- Controlador Único (Serviço/Fachada) ---
+    class OpcaoVotacao
+    class Voto
     class ControladorCondominio {
-        +cadastrarManutencao(dados)
-        +anexarDocumento(idManutencao, arquivo)
-        +listarManutencoesEmCurso()
-        +abrirChamadoMudanca(dados, foto)
-        +levantarVotacaoPrioridade(opcoesManutencao)
+        +cadastrarManutencao(dados, ator)
+        +anexarDocumento(id, arquivo, metadados, ator)
+        +listarManutencoesEmCurso(ator)
+        +detalharManutencao(id, ator)
+        +abrirChamadoMudanca(dados, fotos, ator)
+        +levantarVotacaoPrioridade(opcoes, dataFim, ator)
+        +registrarVoto(votacao, opcao, ator)
+        +obterResultadoVotacao(id, ator)
     }
-
-    %% --- Relacionamentos ---
-    Manutencao "1" *-- "*" Documento : possui
-    Votacao "1" o-- "*" Manutencao : prioriza
-
-    ControladorCondominio ..> Manutencao : gerencia
-    ControladorCondominio ..> Chamado : gerencia
-    ControladorCondominio ..> Votacao : gerencia
-    ControladorCondominio ..> Documento : gerencia
+    Manutencao "1" *-- "0..*" Documento
+    Chamado "1" *-- "1..*" FotoChamado
+    Votacao "1" *-- "2..*" OpcaoVotacao
+    OpcaoVotacao "*" --> "1" Manutencao
+    Votacao "1" *-- "0..*" Voto
+    Voto "*" --> "1" OpcaoVotacao
+    ControladorCondominio ..> Manutencao
+    ControladorCondominio ..> Chamado
+    ControladorCondominio ..> Votacao
 ```
