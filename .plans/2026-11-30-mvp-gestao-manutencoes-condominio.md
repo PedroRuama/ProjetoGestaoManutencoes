@@ -6,7 +6,16 @@ Planejar a implementação do MVP do módulo de gestão de manutenções do cond
 
 O plano adota Arquitetura em Camadas e MVC na apresentação. `ControladorCondominio` será a Facade da camada de aplicação: as rotas não acessarão SQL, arquivos ou regras de domínio diretamente.
 
-Este documento é somente um contrato de implementação. Nenhum código de produção ou migration foi executado nesta etapa.
+Este documento é o contrato de implementação e também registra o progresso confirmado no repositório. Em 2026-12-01, os Passos 1, 2 e 3 estão concluídos. O Passo 3 não usa ferramenta de migrations: o DDL versionado é aplicado manualmente pelo phpMyAdmin.
+
+### Progresso da implementação
+
+| Etapa | Estado | Evidência principal |
+|---|---|---|
+| Passo 1 — Fundação/configuração/factory | **CONCLUÍDO** | `Manutencoes/app.py`, `Manutencoes/condominio/__init__.py`, `config.py`, `extensoes.py`, apresentação inicial e conexão lazy MySQL |
+| Passo 2 — Domínio, erros e contratos | **CONCLUÍDO** | `Manutencoes/condominio/dominio/` e `Manutencoes/tests/dominio/` |
+| Passo 3 — Schema e infraestrutura MySQL | **CONCLUÍDO** | `Manutencoes/sql/schema.sql`, `Manutencoes/condominio/infra/banco/{conexao.py,repositorios.py,unidade_trabalho.py}` e `Manutencoes/tests/infra/` |
+| Passos 4 a 9 | **PENDENTE** | Dependem dos passos anteriores conforme a ordem da seção 18 |
 
 ## 2. Contexto e problema
 
@@ -27,27 +36,27 @@ Problemas atuais relevantes:
 
 ### US17 — Cadastrar cronograma de manutenções
 
-Como a história foi fornecida sem critérios de aceitação detalhados, o mínimo proposto para o MVP é:
-
-- somente síndico pode cadastrar manutenção;
-- título, tipo, data prevista, descrição e prazo estimado são obrigatórios;
-- a data prevista e o prazo devem formar um intervalo válido;
-- o registro nasce com status controlado (`PROGRAMADA` por padrão);
-- o cadastro aparece imediatamente no cronograma/listagem.
+- AC 17.1: o cadastro deve exigir, no mínimo, a descrição do serviço e a data prevista para realização;
+- AC 17.2: a data prevista não pode ser anterior à data corrente do condomínio;
+- AC 17.3: uma manutenção recém-cadastrada deve começar com status `AGENDADA`;
+- somente síndico/administrador pode cadastrar manutenção;
+- título, tipo e prazo final continuam no modelo do MVP para apoiar identificação e acompanhamento; a View deverá deixar explícitos os campos obrigatórios definidos no formulário;
+- quando informado, o prazo final deve ser igual ou posterior à data prevista;
+- o cadastro válido aparece imediatamente no cronograma/listagem.
 
 ### US18 — Anexar documentos de manutenção
 
-Como a história foi fornecida sem critérios de aceitação detalhados, o mínimo proposto para o MVP é:
-
-- somente síndico pode anexar documento a uma manutenção existente;
-- arquivo, tipo do documento e indicação de visibilidade pública são obrigatórios;
-- extensão, MIME e tamanho são validados no servidor;
+- AC 18.1: aceitar somente PDF, JPG/JPEG ou PNG, com limite máximo de 10 MiB (10 × 1024 × 1024 bytes) por arquivo;
+- AC 18.2: o tipo do documento é obrigatório e aceita somente `ORCAMENTO` ou `NOTA_FISCAL`, apresentados na interface como “Orçamento” e “Nota Fiscal”;
+- AC 18.3: todo documento permanece vinculado à manutenção correspondente para consulta e download por usuários autorizados;
+- somente síndico/administrador pode anexar documento a uma manutenção existente;
+- extensão, MIME e tamanho são validados no servidor; o banco reforça os metadados possíveis, mas a inspeção real do conteúdo pertence ao Passo 4;
 - documentos públicos são exibidos ao morador em US19; documentos internos não são expostos;
-- o arquivo recebe nome físico seguro e metadados ficam no banco.
+- o arquivo recebe nome físico seguro e os metadados/vínculo ficam no banco.
 
 ### US19 — Acompanhamento de manutenção
 
-- AC 19.1: morador visualiza manutenções `PROGRAMADA`, `EM_ANDAMENTO` ou `ATRASADA`, com status e prazo estimado;
+- AC 19.1: morador visualiza manutenções `AGENDADA`, `EM_ANDAMENTO` ou `ATRASADA`, com status e prazo estimado;
 - AC 19.2: detalhes mostram título, descrição, status, prazo e somente documentos públicos;
 - AC 19.3: lista vazia mostra mensagem explícita, sem erro ou tela em branco;
 - atualização de status e automação de atraso não fazem parte desta sprint.
@@ -94,7 +103,7 @@ Não existem no projeto models, controllers separados, repositories, migrations,
 1. **Apresentação (MVC — View/Controller web):** Blueprints Flask recebem request, identificam o ator, chamam a Facade e renderizam templates. Não contêm SQL nem regra de negócio.
 2. **Aplicação (Facade):** `ControladorCondominio` expõe casos de uso simples e coordena validação, repositórios, transações e armazenamento de arquivos.
 3. **Domínio (Model):** entidades e enums expressam invariantes de manutenção, documento, chamado/reporte, fotos, votação, opções e votos.
-4. **Infraestrutura:** conexão MySQL, repositories, implementação de armazenamento local e migrations SQL.
+4. **Infraestrutura:** conexão MySQL, repositories, unidade de trabalho, armazenamento local e schema SQL manual.
 
 No MVC, os templates são a View; os Blueprints são os Controllers HTTP; entidades, regras e dados de exibição originados da Facade compõem o Model. A Facade não substitui o Controller HTTP: ela evita que ele conheça os detalhes das camadas inferiores.
 
@@ -167,7 +176,7 @@ Não é necessário criar uma entidade `Morador` duplicada neste módulo. `id_mo
 ### Acompanhamento (US19)
 
 1. Morador acessa a lista.
-2. Facade consulta somente manutenções ativas/programadas e retorna um View Model com status e prazo.
+2. Facade consulta somente manutenções agendadas/ativas e retorna um View Model com status e prazo.
 3. View apresenta cards/tabela ou estado vazio explícito.
 4. No detalhe, a Facade inclui apenas documentos marcados como públicos.
 5. O download é mediado por uma rota que revalida a visibilidade.
@@ -261,6 +270,8 @@ classDiagram
 
 ### Passo 1 — Preparar fundação, configuração e application factory
 
+**Estado: CONCLUÍDO em 2026-11-30.** Implementado em `Manutencoes/app.py`, `Manutencoes/condominio/__init__.py`, `config.py`, `extensoes.py`, `apresentacao/`, `infra/banco/conexao.py`, `.env.example` e `requirements.txt`.
+
 1. **Objetivo:** separar inicialização/configuração do código web e remover segredos do fonte.
 2. **Arquivos envolvidos:** modificar `Manutencoes/app.py` e `.gitignore`; criar `Manutencoes/requirements.txt`, `Manutencoes/.env.example`, `Manutencoes/condominio/__init__.py`, `Manutencoes/condominio/config.py` e módulos `__init__.py`.
 3. **Alterações esperadas:** factory `create_app`, carregamento de ambiente, registro dos Blueprints, limites de upload, conexão e tratamento padronizado de erros. `app.py` vira apenas entry point.
@@ -271,6 +282,8 @@ classDiagram
 
 ### Passo 2 — Modelar domínio, erros e contratos
 
+**Estado: CONCLUÍDO em 2026-12-01.** Implementado em `Manutencoes/condominio/dominio/{enums.py,excecoes.py,entidades/,contratos/}` e validado por `Manutencoes/tests/dominio/`. Os ACs oficiais estão implementados por `StatusManutencao.AGENDADA`, `TipoDocumento`, política PDF/JPG/JPEG/PNG de 10 MiB, vínculo `Documento.id_manutencao` e rejeição de datas passadas em `Manutencao.criar()`.
+
 1. **Objetivo:** representar regras sem acoplamento a Flask ou MySQL.
 2. **Arquivos envolvidos:** criar arquivos em `condominio/dominio/` para entidades, enums, exceções e contrato de armazenamento.
 3. **Alterações esperadas:** criar `Manutencao`, `Documento`, `Chamado`, `FotoChamado`, `Votacao`, `OpcaoVotacao`, `Voto`, enums e erros (`ValidacaoErro`, `NaoEncontradoErro`, `PermissaoErro`, `ConflitoErro`, `VotacaoEncerradaErro`).
@@ -279,15 +292,17 @@ classDiagram
 6. **Validações/testes:** testes unitários de datas, descrição, quantidade de opções, estado da votação, estados visíveis e protocolo.
 7. **Critério de conclusão:** todas as invariantes das cinco histórias são testáveis sem servidor ou banco.
 
-### Passo 3 — Criar schema, migrations e infraestrutura MySQL
+### Passo 3 — Criar schema SQL manual e infraestrutura MySQL
+
+**Estado: CONCLUÍDO em 2026-12-01.** Não há migration nem execução automática do DDL. O schema completo está em `Manutencoes/sql/schema.sql` para aplicação manual pelo usuário no phpMyAdmin. Os adaptadores estão em `Manutencoes/condominio/infra/banco/repositorios.py` e `unidade_trabalho.py`; os testes sem banco ativo estão em `Manutencoes/tests/infra/`.
 
 1. **Objetivo:** persistir agregados com integridade e transações.
-2. **Arquivos envolvidos:** criar migration inicial, conexão, unidade de trabalho e repositories em `condominio/infra/`.
-3. **Alterações esperadas:** tabelas, FKs, índices, constraints únicas; mapeamento linha-entidade; consultas parametrizadas; commit/rollback centralizados.
+2. **Arquivos envolvidos:** criar `Manutencoes/sql/schema.sql`, unidade de trabalho e repositories em `condominio/infra/banco/`; reutilizar a conexão existente.
+3. **Alterações esperadas:** script SQL manual com tabelas, usuários fictícios, FKs, índices e constraints; mapeamento linha-entidade; consultas parametrizadas; commit/rollback centralizados.
 4. **Dependências:** Passo 2 e identificação da tabela/serviço de usuários para FKs de morador.
-5. **Decisões:** migration versionada e reversível; não criar tabelas em runtime; opção de votação referencia manutenção e voto referencia opção/votação.
-6. **Validações/testes:** migration sobe em banco limpo; FKs/uniques rejeitam inconsistências; repositories fazem round-trip; rollback não deixa dados parciais.
-7. **Critério de conclusão:** todas as entidades são persistidas/consultadas e a unicidade de voto e protocolo é garantida pelo banco.
+5. **Decisões:** não criar tabelas em runtime e não fornecer rollback automatizado; o usuário aplicará o SQL no phpMyAdmin; opção de votação referencia manutenção e voto referencia opção/votação.
+6. **Validações/testes:** validar sintaxe/estrutura do SQL sem executá-lo automaticamente; FKs/uniques devem rejeitar inconsistências; repositories devem ser testáveis e rollback não pode deixar dados parciais.
+7. **Critério de conclusão:** SQL completo disponível para aplicação manual, repositories/unidade de trabalho implementados, e unicidade de voto/protocolo garantida no schema.
 
 ### Passo 4 — Implementar armazenamento privado de uploads
 
@@ -347,7 +362,7 @@ classDiagram
 4. **Dependências:** Passos 1 a 8.
 5. **Decisões:** testes não usam credenciais/arquivos reais; cada teste limpa banco e diretório temporário.
 6. **Validações/testes:** matriz da seção 12, incluindo concorrência de voto e uploads adversariais.
-7. **Critério de conclusão:** suíte verde, migrations reproduzíveis e checklist da seção 13 atendido.
+7. **Critério de conclusão:** suíte verde, schema manual reproduzível e checklist da seção 13 atendido.
 
 ## 8. Arquivos envolvidos
 
@@ -371,9 +386,12 @@ Os caminhos novos são propostas baseadas na estrutura mínima encontrada; poder
 | `Manutencoes/condominio/__init__.py` | CRIAR | Application factory | 1 |
 | `Manutencoes/condominio/config.py` | CRIAR | Configuração por ambiente e limites | 1 |
 | `Manutencoes/condominio/dominio/{entidades,enums,excecoes,armazenamento}.py` | CRIAR | Models, regras e portas do domínio | 2 |
-| `Manutencoes/migrations/001_criar_modulo_manutencoes.sql` | CRIAR | Schema inicial versionado | 3 |
-| `Manutencoes/migrations/001_rollback_modulo_manutencoes.sql` | CRIAR | Reversão explícita da migration | 3 |
-| `Manutencoes/condominio/infra/banco/{conexao,unidade_trabalho,repositorios}.py` | CRIAR | MySQL e repositories | 3 |
+| `Manutencoes/sql/schema.sql` | CRIAR | DDL completo e dados fictícios para aplicação manual no phpMyAdmin | 3 |
+| `Manutencoes/condominio/infra/banco/conexao.py` | MODIFICAR | Confirmado; complementar conexão lazy existente quando necessário | 3 |
+| `Manutencoes/condominio/infra/banco/unidade_trabalho.py` | CRIAR | Fronteira transacional com commit/rollback | 3 |
+| `Manutencoes/condominio/infra/banco/repositorios.py` | CRIAR | Persistência e reconstrução dos agregados via `mysql.connector` | 3 |
+| `Manutencoes/tests/infra/test_schema_sql.py` | CRIAR | Verificação estrutural do DDL sem executar o banco | 3 |
+| `Manutencoes/tests/infra/test_unidade_trabalho.py` | CRIAR | Commit, rollback, fechamento e propagação de erro | 3 |
 | `Manutencoes/condominio/infra/armazenamento/local.py` | CRIAR | Storage privado e seguro | 4 |
 | `Manutencoes/condominio/aplicacao/{controlador_condominio,dtos,identidade}.py` | CRIAR | Facade, entradas/saídas e ator atual | 5 |
 | `Manutencoes/condominio/apresentacao/{manutencoes,reportes,votacoes}.py` | CRIAR | Controllers/Blueprints HTTP | 6 |
@@ -383,7 +401,7 @@ Os caminhos novos são propostas baseadas na estrutura mínima encontrada; poder
 | `Manutencoes/condominio/templates/votacoes/*.html` | CRIAR | Criação, voto e resultado | 7–8 |
 | `Manutencoes/condominio/static/css/app.css` | CRIAR | Estilo mínimo responsivo/acessível | 7 |
 | `Manutencoes/tests/{conftest,test_dominio,test_facade,test_repositorios,test_rotas}.py` | CRIAR | Suíte automatizada | 2–9 |
-| `Manutencoes/README.md` | CRIAR | Setup, migration, execução e testes | 9 |
+| `Manutencoes/README.md` | CRIAR | Setup do schema manual, execução e testes | 9 |
 
 Cada pasta Python proposta deverá conter `__init__.py`, ainda que omitido da tabela para evitar repetição.
 
@@ -393,11 +411,14 @@ Cada pasta Python proposta deverá conter `__init__.py`, ainda que omitido da ta
 - Não há renomeações planejadas.
 - O ambiente virtual versionado (`Manutencoes/bin`, `lib`, `include`, `pyvenv.cfg`) deve deixar de ser versionado, mas sua remoção é uma ação de saneamento potencialmente ampla e não será feita sem aprovação explícita. No mínimo, novos venvs/caches serão ignorados.
 
-## 9. Banco de dados e migrations
+## 9. Banco de dados e schema SQL manual
+
+Não será adotada ferramenta de migration neste MVP. `Manutencoes/sql/schema.sql` será a fonte versionada do schema e deverá ser aplicado manualmente no banco `condominio_manutencoes` pelo phpMyAdmin. A aplicação nunca executará DDL durante import ou inicialização.
 
 ### Tabelas propostas
 
-- `manutencao`: `id`, `titulo`, `tipo`, `data_prevista`, `descricao`, `status`, `prazo_estimado`, `criado_por`, `criado_em`;
+- `usuario`: `id`, `nome`, `papel`, `ativo`, com moradores e perfis administrativos fictícios predefinidos para demonstração;
+- `manutencao`: `id`, `titulo`, `tipo`, `data_prevista`, `descricao`, `status` (`AGENDADA` por padrão), `prazo_estimado`, `criado_por`, `criado_em`;
 - `documento_manutencao`: `id`, `manutencao_id`, `tipo_documento`, `nome_original`, `nome_armazenado`, `mime_type`, `tamanho_bytes`, `publico`, `criado_em`;
 - `chamado_mudanca`: `id`, `morador_id`, `protocolo`, `localizacao`, `descricao`, `status`, `criado_em`;
 - `foto_chamado`: `id`, `chamado_id`, `nome_original`, `nome_armazenado`, `mime_type`, `tamanho_bytes`, `criado_em`;
@@ -415,9 +436,12 @@ Cada pasta Python proposta deverá conter `__init__.py`, ainda que omitido da ta
 - índices para `documento_manutencao(manutencao_id, publico)`, `opcao_votacao(votacao_id)` e `voto(votacao_id, opcao_id)`;
 - validar no serviço que `opcao_id` pertence à `votacao_id`; se a versão MySQL/estrutura permitir, reforçar com FK composta;
 - `data_fim > data_inicio`; se `CHECK` não for garantido pela versão alvo, manter validação obrigatória na Facade;
-- FKs de `morador_id`/`criado_por` dependem da integração de identidade. Até Q1 ser respondida, a migration deve deixar claramente marcado se aponta para tabela existente ou usa identificador externo sem FK.
+- FKs de `morador_id`/`criado_por` apontam para a tabela demonstrativa `usuario`, conforme resposta Q1.
+- `documento_manutencao.tipo_documento` aceita somente `ORCAMENTO`/`NOTA_FISCAL`;
+- documentos limitados por metadados a PDF/JPG/JPEG/PNG e no máximo 10 MiB; a validação de conteúdo continua obrigatória antes do INSERT;
+- a regra “data prevista não pode estar no passado” é temporal e será aplicada no domínio/Facade, pois um `CHECK` com data corrente não é portável/confiável entre versões MySQL.
 
-Migration e rollback devem ser executados por comando explícito e nunca automaticamente ao importar a aplicação.
+O schema deve ser aplicado manualmente e nunca automaticamente ao importar a aplicação. Alterações futuras exigirão novo script SQL explicitamente revisado.
 
 ## 10. APIs e contratos
 
@@ -425,7 +449,7 @@ O MVP será HTML server-side. “Contrato” abaixo define rotas, dados principa
 
 | Método e rota | Papel | Entrada | Saída principal |
 |---|---|---|---|
-| `GET /manutencoes` | morador/síndico | — | lista ativa/programada ou estado vazio |
+| `GET /manutencoes` | morador/síndico | — | lista ativa/agendada ou estado vazio |
 | `GET /manutencoes/<id>` | morador/síndico | id | detalhe; morador recebe só documentos públicos |
 | `GET /sindico/manutencoes/nova` | síndico | — | formulário US17 |
 | `POST /sindico/manutencoes` | síndico | título, tipo, data, descrição, prazo | redirect para detalhe |
@@ -447,9 +471,12 @@ Todos os POST recebem token CSRF. Datas HTML são interpretadas no timezone do c
 - `titulo`, `tipo`, `descricao`, `localizacao` não aceitam valor vazio após trim;
 - descrição do reporte tem pelo menos 20 caracteres após trim;
 - prazo estimado deve ser coerente com data prevista; a interpretação exata de `prazoEstimado` precisa de Q2;
-- status de manutenção pertence ao enum; neste MVP o cadastro usa `PROGRAMADA`;
-- acompanhamento inclui apenas `PROGRAMADA`, `EM_ANDAMENTO`, `ATRASADA`; `CONCLUIDA`/`CANCELADA` ficam fora da lista principal;
+- descrição do serviço e data prevista são o mínimo obrigatório de US17;
+- data prevista anterior à data corrente do condomínio é rejeitada;
+- status de manutenção pertence ao enum; neste MVP o cadastro usa `AGENDADA`;
+- acompanhamento inclui apenas `AGENDADA`, `EM_ANDAMENTO`, `ATRASADA`; `CONCLUIDA`/`CANCELADA` ficam fora da lista principal;
 - documento só referencia manutenção existente e só é público se flag explícita estiver verdadeira;
+- documento aceita somente PDF/JPG/JPEG/PNG, até 10 MiB e tipos `ORCAMENTO`/`NOTA_FISCAL`;
 - cada reporte exige de 1 a 5 fotos válidas; falha de uma invalida o envio completo;
 - protocolo não pode colidir; em colisão rara, gerar novamente dentro de limite controlado;
 - votação exige duas ou mais manutenções distintas e existentes;
@@ -484,7 +511,7 @@ Todos os POST recebem token CSRF. Datas HTML são interpretadas no timezone do c
 
 ### Integração de banco/storage
 
-- migrations up/down em banco limpo;
+- aplicação manual do `schema.sql` em banco limpo de teste e inspeção das tabelas/seeds;
 - round-trip de todos os repositories;
 - constraints de protocolo, opção repetida e voto por morador;
 - duas tentativas concorrentes de voto resultam em exatamente um registro;
@@ -512,19 +539,24 @@ Todos os POST recebem token CSRF. Datas HTML são interpretadas no timezone do c
 
 ### Sprint / US17
 
-- [ ] Síndico cadastra uma manutenção válida no cronograma e ela é persistida.
+- [ ] AC 17.1: cadastro exige, no mínimo, descrição do serviço e data prevista.
+- [ ] AC 17.2: data prevista anterior à data corrente é rejeitada.
+- [ ] AC 17.3: cadastro válido nasce com status `AGENDADA`.
+- [ ] Síndico/administrador cadastra uma manutenção válida no cronograma e ela é persistida.
 - [ ] Morador não consegue acessar/executar o cadastro.
 - [ ] Dados obrigatórios/intervalo inválido produzem erros claros sem registro parcial.
 
 ### US18
 
-- [ ] Síndico anexa documento válido a uma manutenção existente.
-- [ ] Arquivo inválido ou acima do limite é rejeitado sem resíduo.
+- [ ] AC 18.1: somente PDF, JPG/JPEG ou PNG com até 10 MiB é aceito.
+- [ ] AC 18.2: documento é obrigatoriamente classificado como `ORCAMENTO` ou `NOTA_FISCAL`.
+- [ ] AC 18.3: documento permanece vinculado à manutenção e pode ser consultado/baixado apenas por usuário autorizado.
+- [ ] Arquivo inválido ou acima do limite é rejeitado sem registro ou resíduo.
 - [ ] Morador acessa documento público, mas não enumera nem baixa documento interno.
 
 ### US19
 
-- [ ] AC 19.1: lista apresenta ativas/programadas com status e prazo.
+- [ ] AC 19.1: lista apresenta ativas/agendadas com status e prazo.
 - [ ] AC 19.2: detalhe apresenta título, descrição, status, prazo e documentos públicos.
 - [ ] AC 19.3: ausência de registros mostra mensagem explícita.
 - [ ] Nenhuma regra de atualização automática de atraso é introduzida nesta sprint.
@@ -549,7 +581,7 @@ Todos os POST recebem token CSRF. Datas HTML são interpretadas no timezone do c
 - [ ] Casos de uso passam pela Facade `ControladorCondominio`.
 - [ ] Segredos não permanecem no código ou histórico novo; credencial exposta é rotacionada.
 - [ ] Uploads não são públicos por URL direta e POSTs usam CSRF.
-- [ ] Migration e setup são documentados e reproduzíveis.
+- [ ] Schema SQL manual e setup são documentados e reproduzíveis.
 - [ ] Testes unitários, integração e web definidos na seção 12 passam.
 - [ ] Funcionalidades do protótipo de agenda são removidas sem deixar rotas mortas.
 
@@ -564,7 +596,7 @@ Todos os POST recebem token CSRF. Datas HTML são interpretadas no timezone do c
 - **MIME:** confiar apenas na extensão é inseguro; biblioteca de inspeção deve ser compatível com o ambiente alvo.
 - **Datas/timezone:** valores ingênuos podem encerrar votação no instante errado; conversão explícita é obrigatória.
 - **Escopo de status:** US19 excluiu atualização/atraso, mas a lista menciona `ATRASADA`; o MVP apenas exibe esse valor se ele já existir.
-- **Requisitos incompletos:** US17 e US18 não vieram com ACs; os critérios propostos precisam de validação do Product Owner.
+- **Validação duplicada de arquivos:** constraints de metadados no MySQL não substituem inspeção MIME/bytes no Passo 4.
 
 ## 15. Decisões arquiteturais
 
@@ -578,7 +610,7 @@ Todos os POST recebem token CSRF. Datas HTML são interpretadas no timezone do c
 - Guardar uploads fora de `static` e servir por rota autorizada.
 - Garantir voto único no domínio e no banco; banco é a defesa contra concorrência.
 - Não incluir automação de status atrasado nem triagem de reporte, conforme notas das histórias.
-- Não introduzir ORM nesta primeira versão sem necessidade; repositories sobre `mysql.connector` preservam a dependência já usada. Uma alternativa é SQLAlchemy/Alembic, que reduz SQL manual e melhora migrations, mas aumenta dependências e mudança no protótipo. Reavaliar se o time já domina essas ferramentas.
+- Não introduzir ORM nesta primeira versão; repositories sobre `mysql.connector` preservam a dependência existente e o schema será aplicado manualmente pelo phpMyAdmin.
 
 ## 16. Assunções
 
@@ -603,23 +635,23 @@ R: é uma data final
 3. **Q3 — Multi-condomínio:** o sistema será demonstrado com um condomínio único ou o MVP já deve isolar dados por `condominio_id`?
 R: sera construido para condominio unico.
 
-4. **Q4 — US17:** quais são os critérios oficiais, limites de texto, tipos de manutenção e status iniciais permitidos?
+4. **Q4 — US17 (parcialmente respondida):** ACs oficiais recebidos; limites máximos de texto e catálogo de tipos de manutenção continuam não definidos.
 
-5. **Q5 — US18:** quais formatos/tamanhos oficiais, quantidade de documentos e regra padrão de visibilidade?
+5. **Q5 — US18 (respondida quanto a formato/tamanho/tipo):** PDF/JPG/PNG, 10 MiB, Orçamento/Nota Fiscal. Quantidade de documentos e visibilidade padrão continuam não definidas.
 6. **Q6 — Fotos:** confirmar JPEG/PNG/WebP, 5 MiB cada e máximo de cinco.
 7. **Q7 — Votação:** resultados devem ficar ocultos durante a vigência? Empate exige apenas exibição ou alguma regra de desempate?
-8. **Q8 — Elegibilidade:** qualquer manutenção pode ser opção ou apenas `PROGRAMADA`/reportes aprovados? O texto atual fala em opções de manutenção, não em chamados.
+8. **Q8 — Elegibilidade:** qualquer manutenção pode ser opção ou apenas `AGENDADA`/reportes aprovados? O texto atual fala em opções de manutenção, não em chamados.
 9. **Q9 — Protocolo:** há formato institucional obrigatório e o morador poderá consultar o reporte depois, ou somente receber confirmação?
 10. **Q10 — Deploy:** qual versão de MySQL e onde ficará o volume persistente de uploads?
 
-Q1 e Q2 devem ser respondidas antes de fechar migration/contratos. As demais podem usar as assunções registradas se o Product Owner aprovar explicitamente o plano como está.
+Q1 e Q2 já foram refletidas nos contratos e no schema manual. As demais podem usar as assunções registradas se o Product Owner aprovar explicitamente o plano como está.
 
 ## 18. Ordem recomendada de execução
 
-1. Resolver Q1/Q2 e validar ACs propostos para US17/US18.
-2. Executar Passo 1 (fundação/configuração).
-3. Executar Passo 2 (domínio) com testes unitários.
-4. Executar em paralelo lógico os Passos 3 e 4 (persistência e storage), após o domínio estabilizar.
+1. Passo 1 concluído (fundação/configuração).
+2. Passo 2 concluído e ajustado aos ACs oficiais de US17/US18.
+3. Passo 3 concluído (schema manual, repositories e unidade de trabalho).
+4. Executar Passo 4 (storage) sobre os contratos e o schema estabilizados.
 5. Executar Passo 5 (Facade), fechando casos de uso antes da interface.
 6. Executar Passo 6 (Controllers/rotas).
 7. Executar Passos 7 e 8 (Views por perfil).

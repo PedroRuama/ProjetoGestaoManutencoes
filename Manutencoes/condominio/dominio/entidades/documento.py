@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from condominio.dominio.contratos.armazenamento import PoliticaUpload
+from condominio.dominio.enums import TipoDocumento
 from condominio.dominio.excecoes import ValidacaoErro
 
 
@@ -38,7 +39,7 @@ def _nome_opaco(valor: str, campo: str) -> str:
 class Documento:
     id_documento: int | None
     id_manutencao: int | None
-    tipo_documento: str
+    tipo_documento: TipoDocumento
     nome_original: str
     nome_armazenado: str
     mime_type: str
@@ -60,9 +61,10 @@ class Documento:
             or self.id_manutencao <= 0
         ):
             raise ValidacaoErro("O ID da manutenção deve ser positivo.")
-        self.tipo_documento = _texto_obrigatorio(
-            self.tipo_documento, "Tipo do documento"
-        )
+        if not isinstance(self.tipo_documento, TipoDocumento):
+            raise ValidacaoErro(
+                "Tipo do documento deve ser ORCAMENTO ou NOTA_FISCAL."
+            )
         self.nome_original = _nome_opaco(self.nome_original, "Nome original")
         self.nome_armazenado = _nome_opaco(
             self.nome_armazenado, "Nome armazenado"
@@ -86,7 +88,7 @@ class Documento:
         cls,
         *,
         id_manutencao: int | None,
-        tipo_documento: str,
+        tipo_documento: TipoDocumento,
         nome_original: str,
         nome_armazenado: str,
         mime_type: str,

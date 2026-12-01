@@ -8,6 +8,7 @@ from condominio.dominio import (
     ArmazenamentoArquivo,
     Documento,
     PoliticaUpload,
+    TipoDocumento,
     ValidacaoErro,
 )
 
@@ -47,7 +48,7 @@ class DocumentoTest(TestCase):
     def criar_documento(self, **alteracoes: object) -> Documento:
         dados = {
             "id_manutencao": 1,
-            "tipo_documento": "Laudo",
+            "tipo_documento": TipoDocumento.ORCAMENTO,
             "nome_original": "laudo.pdf",
             "nome_armazenado": "uuid.pdf",
             "mime_type": "application/pdf",
@@ -71,6 +72,40 @@ class DocumentoTest(TestCase):
             self.criar_documento(tamanho_bytes=1025)
         with self.assertRaises(ValidacaoErro):
             self.criar_documento(mime_type="image/png", extensao=".png")
+
+    def test_rejeita_tipo_de_documento_nao_previsto(self) -> None:
+        with self.assertRaises(ValidacaoErro):
+            self.criar_documento(tipo_documento="LAUDO")
+
+    def test_politica_oficial_aceita_pdf_jpg_jpeg_png_ate_dez_mib(self) -> None:
+        politica = PoliticaUpload(
+            mime_types_permitidos=frozenset(
+                {"application/pdf", "image/jpeg", "image/png"}
+            ),
+            extensoes_permitidas=frozenset({".pdf", ".jpg", ".jpeg", ".png"}),
+            tamanho_maximo_bytes=10 * 1024 * 1024,
+        )
+        for mime_type, extensao in (
+            ("application/pdf", ".pdf"),
+            ("image/jpeg", ".jpg"),
+            ("image/jpeg", ".jpeg"),
+            ("image/png", ".png"),
+        ):
+            with self.subTest(extensao=extensao):
+                self.assertTrue(
+                    politica.permite(
+                        mime_type=mime_type,
+                        extensao=extensao,
+                        tamanho_bytes=10 * 1024 * 1024,
+                    )
+                )
+        self.assertFalse(
+            politica.permite(
+                mime_type="application/pdf",
+                extensao=".pdf",
+                tamanho_bytes=(10 * 1024 * 1024) + 1,
+            )
+        )
 
     def test_rejeita_arquivo_vazio_e_caminho_fisico(self) -> None:
         with self.assertRaises(ValidacaoErro):
