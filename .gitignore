@@ -1,2 +1,29 @@
-# Created by venv; see https://docs.python.org/3/library/venv.html
-# *
+
+# Ambientes virtuais e artefatos Python
+.venv/
+venv/
+Manutencoes/bin/
+Manutencoes/include/
+Manutencoes/lib/
+Manutencoes/lib64
+Manutencoes/pyvenv.cfg
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.agents
+
+# Configuração local e segredos
+.env
+.env.*
+!.env.example
+
+# Arquivos gerados pela aplicação
+uploads/
+instance/
+
+# IDE e sistema operacional
+.idea/
+.vscode/
+.DS_Store

@@ -1,3 +1,53 @@
-"""Camada Model: entidades e regras de negócio independentes de Flask/MySQL."""
+"""API pública do domínio, independente de Flask e infraestrutura."""
 
-# As entidades do domínio serão implementadas no Passo 2 do plano.
+from condominio.dominio.contratos import (
+    ArquivoArmazenado,
+    ArquivoEntrada,
+    ArmazenamentoArquivo,
+    PoliticaUpload,
+)
+from condominio.dominio.entidades import (
+    Chamado,
+    Documento,
+    FotoChamado,
+    Manutencao,
+    OpcaoVotacao,
+    Votacao,
+    Voto,
+)
+from condominio.dominio.enums import (
+    StatusChamado,
+    StatusManutencao,
+    StatusVotacao,
+)
+from condominio.dominio.excecoes import (
+    ConflitoErro,
+    ErroDominio,
+    NaoEncontradoErro,
+    PermissaoErro,
+    ValidacaoErro,
+    VotacaoEncerradaErro,
+)
+
+__all__ = [
+    "ArquivoArmazenado",
+    "ArquivoEntrada",
+    "ArmazenamentoArquivo",
+    "Chamado",
+    "ConflitoErro",
+    "Documento",
+    "ErroDominio",
+    "FotoChamado",
+    "Manutencao",
+    "NaoEncontradoErro",
+    "OpcaoVotacao",
+    "PermissaoErro",
+    "PoliticaUpload",
+    "StatusChamado",
+    "StatusManutencao",
+    "StatusVotacao",
+    "ValidacaoErro",
+    "Votacao",
+    "VotacaoEncerradaErro",
+    "Voto",
+]
