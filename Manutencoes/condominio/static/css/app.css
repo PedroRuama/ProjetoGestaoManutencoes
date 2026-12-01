@@ -1,0 +1,28 @@
+:root {
+    color-scheme: light;
+    font-family: system-ui, sans-serif;
+    line-height: 1.5;
+}
+
+body {
+    margin: 0;
+    color: #1f2937;
+    background: #f8fafc;
+}
+
+.cabecalho {
+    padding: 1rem max(1rem, calc((100% - 64rem) / 2));
+    background: #164e63;
+}
+
+.cabecalho a {
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.conteudo {
+    max-width: 64rem;
+    margin: 0 auto;
+    padding: 2rem 1rem;
+}
