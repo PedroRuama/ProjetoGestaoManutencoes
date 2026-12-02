@@ -1,3 +1,33 @@
 {% extends "base.html" %}
 {% block titulo %}Votações{% endblock %}
-{% block conteudo %}<h1>Votações</h1><p>Contexto preparado para {{ votacoes|length }} votação(ões).</p>{% endblock %}
+{% block conteudo %}
+<header class="cabecalho-pagina">
+    <div>
+        <p class="sobrelinha">Prioridades</p>
+        <h1>Votações</h1>
+        <p>Consulte votações abertas, agendadas e encerradas.</p>
+    </div>{% if usuario_atual and usuario_atual.papel in ['SINDICO', 'ADMINISTRADOR'] %}<a class="botao"
+        href="{{ url_for('votacoes.criar_formulario') }}">Nova votação</a>{% endif %}
+</header>
+{% if votacoes %}<div class="grade-cartoes">{% for item in votacoes %}<article class="cartao">
+        <div class="cartao-topo"><span class="badge badge-{{ item.status.value|lower }}">{{ item.status.value
+                }}</span><span>#{{ item.id_votacao }}</span></div>
+        <h2><a href="{{ url_for('votacoes.detalhar', id_votacao=item.id_votacao) }}">Votação de prioridade</a></h2>
+        <dl class="dados-resumo">
+            <div>
+                <dt>Início</dt>
+                <dd>{{ item.data_inicio.strftime('%d/%m/%Y %H:%M') }}</dd>
+            </div>
+            <div>
+                <dt>Fim</dt>
+                <dd>{{ item.data_fim.strftime('%d/%m/%Y %H:%M') }}</dd>
+            </div>
+        </dl>
+    </article>{% endfor %}</div>
+{% else %}<section class="estado-vazio">
+    <h2>Nenhuma votação cadastrada</h2>
+    <p>As votações de prioridade aparecerão aqui.</p>{% if usuario_atual and usuario_atual.papel in ['SINDICO',
+    'ADMINISTRADOR'] %}<a class="botao" href="{{ url_for('votacoes.criar_formulario') }}">Criar primeira votação</a>{%
+    endif %}
+</section>{% endif %}
+{% endblock %}

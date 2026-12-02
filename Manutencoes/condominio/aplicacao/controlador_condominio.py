@@ -77,6 +77,18 @@ class ControladorCondominio:
             for item in usuarios
         )
 
+    def obter_usuario_demonstrativo(self, ator: Ator) -> UsuarioDemonstrativo:
+        with self._fabrica_uow() as uow:
+            usuario = self._obter_usuario_autorizado(uow, ator)
+        return UsuarioDemonstrativo(
+            id_usuario=usuario.id_usuario,
+            nome=usuario.nome,
+            papel=usuario.papel,
+        )
+
+    def obter_agora_condominio(self) -> datetime:
+        return self._agora().astimezone(self._timezone)
+
     def validar_acesso_gestao(self, ator: Ator) -> None:
         with self._fabrica_uow() as uow:
             self._obter_usuario_autorizado(uow, ator, PAPEIS_GESTAO)
@@ -253,7 +265,8 @@ class ControladorCondominio:
             )
             uow.votacoes.adicionar(votacao)
             uow.commit()
-        return self._votacao_detalhe(votacao, agora)
+        titulos = {item.id_manutencao: item.titulo for item in manutencoes}
+        return self._votacao_detalhe(votacao, agora, titulos)
 
     def listar_votacoes(self, ator: Ator) -> tuple[VotacaoResumo, ...]:
         agora = self._agora()
@@ -275,7 +288,11 @@ class ControladorCondominio:
         with self._fabrica_uow() as uow:
             self._obter_usuario_autorizado(uow, ator)
             votacao = uow.votacoes.buscar_por_id(id_votacao)
-        return self._votacao_detalhe(votacao, agora)
+            manutencoes = uow.manutencoes.buscar_por_ids(
+                tuple(item.id_manutencao for item in votacao.opcoes)
+            )
+        titulos = {item.id_manutencao: item.titulo for item in manutencoes}
+        return self._votacao_detalhe(votacao, agora, titulos)
 
     def registrar_voto(
         self, id_votacao: int, id_opcao: int, ator: Ator
@@ -390,7 +407,10 @@ class ControladorCondominio:
 
     @classmethod
     def _votacao_detalhe(
-        cls, votacao: Votacao, agora: datetime
+        cls,
+        votacao: Votacao,
+        agora: datetime,
+        titulos_manutencao: Mapping[int, str],
     ) -> VotacaoDetalhe:
         status = votacao.status(agora)
         resultado = (
@@ -407,6 +427,7 @@ class ControladorCondominio:
                 OpcaoVotacaoResumo(
                     id_opcao=cls._id_persistido(item.id_opcao, "opção"),
                     id_manutencao=item.id_manutencao,
+                    titulo_manutencao=titulos_manutencao[item.id_manutencao],
                 )
                 for item in votacao.opcoes
             ),

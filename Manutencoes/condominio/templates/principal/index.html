@@ -3,6 +3,40 @@
 {% block titulo %}Gestão de Manutenções do Condomínio{% endblock %}
 
 {% block conteudo %}
-<h1>Gestão de Manutenções do Condomínio</h1>
-<p>A estrutura inicial do módulo está pronta. Os fluxos de manutenção, reportes e votações serão adicionados nas próximas etapas.</p>
+<header class="cabecalho-pagina">
+    <div>
+        <p class="sobrelinha">Condomínio</p>
+        <h1>Gestão de Manutenções</h1>
+        {% if usuario_atual %}
+            <p>Escolha uma das opções de acesso para continuar.</p>
+        {% else %}
+            <p>Selecione um usuário demonstrativo para acessar o sistema.</p>
+        {% endif %}
+    </div>
+</header>
+
+{% if not usuario_atual %}
+<section class="painel painel-identidade" aria-labelledby="titulo-identidade">
+    <h2 id="titulo-identidade">Selecionar usuário</h2>
+    <p>A identidade define as ações disponíveis para síndico, administrador ou morador.</p>
+    <form class="formulario" method="post" action="{{ url_for('identidade.selecionar') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="campo">
+            <label for="usuario_id">Usuário demonstrativo</label>
+            <select id="usuario_id" name="usuario_id" required>
+                <option value="">Selecione</option>
+                {% for usuario in usuarios %}
+                    <option value="{{ usuario.id_usuario }}">{{ usuario.nome }} — {{ usuario.papel }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button class="botao" type="submit">Entrar</button>
+    </form>
+</section>
+{% else %}
+<section class="painel">
+    <h2>Usuário atual</h2>
+    <p><strong>{{ usuario_atual.nome }}</strong> está acessando como {{ usuario_atual.papel }}.</p>
+</section>
+{% endif %}
 {% endblock %}

@@ -2,12 +2,15 @@
 
 from flask import Blueprint, render_template
 
+from condominio.apresentacao.dependencias import obter_controlador
+
 
 principal_bp = Blueprint("principal", __name__)
 
 
 @principal_bp.get("/")
 def inicio() -> str:
-    """Apresenta a fundação do módulo até os casos de uso serem adicionados."""
+    """Apresenta o acesso inicial e a seleção da identidade demonstrativa."""
 
-    return render_template("principal/index.html")
+    usuarios = obter_controlador().listar_usuarios_demonstrativos()
+    return render_template("principal/index.html", usuarios=usuarios)

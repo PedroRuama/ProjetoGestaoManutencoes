@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from io import BytesIO
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -10,7 +10,12 @@ from condominio.aplicacao import (
     DocumentoDownload,
     UsuarioDemonstrativo,
 )
-from condominio.dominio import PermissaoErro, StatusVotacao
+from condominio.dominio import (
+    PermissaoErro,
+    StatusManutencao,
+    StatusVotacao,
+    ValidacaoErro,
+)
 
 
 class ControladorHTTPFake:
@@ -30,8 +35,19 @@ class ControladorHTTPFake:
             UsuarioDemonstrativo(5, "Síndica", "SINDICO"),
         )
 
+    def obter_usuario_demonstrativo(self, ator):
+        self._registrar("obter_usuario_demonstrativo", ator)
+        papel = "SINDICO" if ator.id_usuario == 5 else "MORADOR"
+        nome = "Síndica" if papel == "SINDICO" else "Moradora"
+        return UsuarioDemonstrativo(ator.id_usuario, nome, papel)
+
+    def obter_agora_condominio(self):
+        return datetime.fromisoformat("2026-12-01T12:00:00-03:00")
+
     def validar_acesso_gestao(self, ator):
         self._registrar("validar_acesso_gestao", ator)
+        if ator.id_usuario != 5:
+            raise PermissaoErro("Operação restrita à gestão.")
 
     def validar_acesso_morador(self, ator):
         self._registrar("validar_acesso_morador", ator)
@@ -46,7 +62,16 @@ class ControladorHTTPFake:
 
     def detalhar_manutencao(self, id_manutencao, ator):
         self._registrar("detalhar_manutencao", id_manutencao, ator)
-        return SimpleNamespace(id_manutencao=id_manutencao, titulo="Elevador")
+        return SimpleNamespace(
+            id_manutencao=id_manutencao,
+            titulo="Elevador",
+            tipo="Preventiva",
+            data_prevista=date(2026, 12, 10),
+            descricao="Revisão do elevador",
+            status=StatusManutencao.AGENDADA,
+            prazo_estimado=date(2026, 12, 12),
+            documentos=(),
+        )
 
     def cadastrar_manutencao(self, entrada, ator):
         self._registrar("cadastrar_manutencao", entrada, ator)
@@ -74,7 +99,14 @@ class ControladorHTTPFake:
         self._registrar("detalhar_votacao", id_votacao, ator)
         return SimpleNamespace(
             id_votacao=id_votacao,
+            data_inicio=datetime.fromisoformat("2026-12-01T12:00:00-03:00"),
+            data_fim=datetime.fromisoformat("2026-12-20T18:30:00-03:00"),
             status=StatusVotacao.ABERTA,
+            opcoes=(SimpleNamespace(
+                id_opcao=3,
+                id_manutencao=7,
+                titulo_manutencao="Elevador",
+            ),),
             resultado=None,
         )
 
@@ -119,6 +151,26 @@ class RotasTest(unittest.TestCase):
             self.assertEqual(sessao["usuario_id"], 5)
             self.assertNotIn("papel", sessao)
 
+    def test_index_contem_selecao_de_identidade(self):
+        resposta = self.cliente.get("/")
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn(b'action="/identidade"', resposta.data)
+        self.assertIn(b'name="usuario_id"', resposta.data)
+        self.assertIn("Síndica — SINDICO".encode(), resposta.data)
+
+    def test_acessos_principais_ficam_no_conteudo_conforme_papel(self):
+        self.identificar(5)
+        resposta = self.cliente.get("/")
+        self.assertIn(b'class="navegacao-principal"', resposta.data)
+        self.assertIn(b'href="/manutencoes"', resposta.data)
+        self.assertIn(b'href="/votacoes"', resposta.data)
+        self.assertNotIn(b'href="/reportes/novo"', resposta.data)
+
+        self.identificar(1)
+        resposta = self.cliente.get("/")
+        self.assertIn(b'href="/reportes/novo"', resposta.data)
+        self.assertIn("Navegação da sessão".encode(), resposta.data)
+
     def test_gets_fornecem_contextos_sem_banco_direto(self):
         self.identificar()
         for caminho in (
@@ -143,6 +195,34 @@ class RotasTest(unittest.TestCase):
         entrada = self.controlador.chamadas[-1][1][0]
         self.assertEqual(entrada.data_prevista, date(2026, 12, 10))
 
+    def test_cadastro_invalido_preserva_dados_no_formulario(self):
+        self.identificar(5)
+        resposta = self.cliente.post(
+            "/sindico/manutencoes",
+            data={
+                "titulo": "Elevador",
+                "tipo": "Preventiva",
+                "data_prevista": "",
+                "descricao": "Revisão",
+                "prazo_estimado": "2026-12-12",
+            },
+        )
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn(b'value="Elevador"', resposta.data)
+        self.assertIn("Data prevista deve ser uma data válida".encode(), resposta.data)
+
+    def test_layout_e_formulario_de_gestao_us17_us18(self):
+        self.identificar(5)
+        lista = self.cliente.get("/manutencoes")
+        self.assertIn("Síndica · SINDICO".encode(), lista.data)
+        self.assertIn("Cadastrar primeira manutenção".encode(), lista.data)
+        cadastro = self.cliente.get("/sindico/manutencoes/nova")
+        self.assertIn(b'name="descricao"', cadastro.data)
+        self.assertIn(b'min="2026-12-01"', cadastro.data)
+        detalhe = self.cliente.get("/manutencoes/7")
+        self.assertIn(b'enctype="multipart/form-data"', detalhe.data)
+        self.assertIn(b'application/pdf,image/jpeg,image/png', detalhe.data)
+
     def test_anexo_multipart_e_download_autorizado(self):
         self.identificar(5)
         resposta = self.cliente.post(
@@ -161,6 +241,15 @@ class RotasTest(unittest.TestCase):
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.data, b"%PDF-ok")
         self.assertEqual(resposta.mimetype, "application/pdf")
+
+    def test_morador_nao_contorna_autorizacao_com_upload_invalido(self):
+        self.identificar(1)
+        resposta = self.cliente.post(
+            "/sindico/manutencoes/7/documentos",
+            data={"tipo_documento": ""},
+        )
+        self.assertEqual(resposta.status_code, 403)
+        self.assertIn("Operação restrita à gestão".encode(), resposta.data)
 
     def test_reporte_redireciona_e_restringe_confirmacao(self):
         self.identificar(1)
@@ -198,12 +287,29 @@ class RotasTest(unittest.TestCase):
         self.assertEqual(resposta.status_code, 302)
         self.assertTrue(resposta.location.endswith("/votacoes/9"))
 
+    def test_votacao_invalida_preserva_data_e_exibe_erro(self):
+        self.identificar(5)
+        resposta = self.cliente.post(
+            "/sindico/votacoes",
+            data={"data_fim": "", "manutencao_ids[]": ["1"]},
+        )
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn("Data final deve ser uma data e hora válidas".encode(), resposta.data)
+
     def test_erros_da_facade_preservam_status(self):
         self.identificar()
         self.controlador.erro = PermissaoErro("Operação restrita.")
         resposta = self.cliente.get("/manutencoes")
         self.assertEqual(resposta.status_code, 403)
         self.assertIn("Operação restrita".encode(), resposta.data)
+
+    def test_erro_500_nao_reconsulta_identidade_ao_renderizar(self):
+        self.identificar()
+        self.app.config["PROPAGATE_EXCEPTIONS"] = False
+        self.controlador.erro = RuntimeError("Banco indisponível")
+        resposta = self.cliente.get("/manutencoes")
+        self.assertEqual(resposta.status_code, 500)
+        self.assertIn("Erro interno".encode(), resposta.data)
 
     def test_csrf_eh_obrigatorio_quando_habilitado(self):
         with TemporaryDirectory() as diretorio:

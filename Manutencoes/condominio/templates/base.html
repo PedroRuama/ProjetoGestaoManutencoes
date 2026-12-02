@@ -7,10 +7,37 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
+    <a class="pular-conteudo" href="#conteudo">Pular para o conteúdo</a>
     <header class="cabecalho">
-        <a href="{{ url_for('principal.inicio') }}">Gestão de Manutenções</a>
+        <div class="barra">
+            <a class="marca" href="{{ url_for('principal.inicio') }}">Gestão de Manutenções</a>
+            {% if usuario_atual %}
+                <nav class="identidade" aria-label="Navegação da sessão">
+                    <a href="{{ url_for('principal.inicio') }}">Início</a>
+                    <span>{{ usuario_atual.nome }} · {{ usuario_atual.papel }}</span>
+                    <form method="post" action="{{ url_for('identidade.sair') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="link-botao" type="submit">Trocar usuário</button>
+                    </form>
+                </nav>
+            {% endif %}
+        </div>
     </header>
-    <main class="conteudo">
+    <main id="conteudo" class="conteudo" tabindex="-1">
+        {% with mensagens = get_flashed_messages(with_categories=true) %}
+            {% for categoria, mensagem in mensagens %}
+                <div class="alerta alerta-{{ categoria }}" role="status">{{ mensagem }}</div>
+            {% endfor %}
+        {% endwith %}
+        {% if usuario_atual %}
+            <nav class="navegacao-principal" aria-label="Navegação principal">
+                <a class="botao" href="{{ url_for('manutencoes.listar') }}">Manutenções</a>
+                <a class="botao" href="{{ url_for('votacoes.listar') }}">Votações</a>
+                {% if usuario_atual.papel == 'MORADOR' %}
+                    <a class="botao" href="{{ url_for('reportes.criar_formulario') }}">Novo reporte</a>
+                {% endif %}
+            </nav>
+        {% endif %}
         {% block conteudo %}{% endblock %}
     </main>
 </body>

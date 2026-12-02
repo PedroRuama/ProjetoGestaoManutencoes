@@ -1,6 +1,6 @@
 """Mapeamento de erros previsíveis para respostas HTML seguras."""
 
-from flask import Flask, render_template
+from flask import Flask, g, render_template
 from flask_wtf.csrf import CSRFError
 from werkzeug.exceptions import Unauthorized
 
@@ -67,6 +67,7 @@ def registrar_tratadores_de_erro(app: Flask) -> None:
     @app.errorhandler(500)
     def erro_interno(_erro: Exception) -> tuple[str, int]:
         app.logger.exception("Erro interno não tratado na requisição.")
+        g.ignorar_contexto_identidade = True
         return resposta(
             "Erro interno",
             "Não foi possível concluir a operação. Tente novamente.",

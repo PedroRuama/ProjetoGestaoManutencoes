@@ -114,6 +114,7 @@ class ChamadoCriado:
 class OpcaoVotacaoResumo:
     id_opcao: int
     id_manutencao: int
+    titulo_manutencao: str
 
 
 @dataclass(frozen=True, slots=True)

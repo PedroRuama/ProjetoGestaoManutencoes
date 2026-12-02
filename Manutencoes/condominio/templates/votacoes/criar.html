@@ -1,3 +1,38 @@
 {% extends "base.html" %}
 {% block titulo %}Criar votação{% endblock %}
-{% block conteudo %}<h1>Criar votação</h1><p>{{ manutencoes|length }} manutenção(ões) elegível(is). View completa no Passo 7.</p>{% endblock %}
+{% block conteudo %}
+<nav class="migalhas" aria-label="Navegação estrutural"><a href="{{ url_for('votacoes.listar') }}">Votações</a><span
+        aria-hidden="true">/</span><span>Nova votação</span></nav>
+<header class="cabecalho-pagina">
+    <div>
+        <p class="sobrelinha">US21</p>
+        <h1>Criar votação de prioridade</h1>
+        <p>Selecione ao menos duas manutenções e defina o encerramento.</p>
+    </div>
+</header>
+{% if erro %}<div class="alerta alerta-erro" role="alert"><strong>Não foi possível criar.</strong> {{ erro }}</div>{%
+endif %}
+<form class="painel formulario" method="post" action="{{ url_for('votacoes.criar') }}"><input type="hidden"
+        name="csrf_token" value="{{ csrf_token() }}">
+    <fieldset>
+        <legend>Manutenções candidatas</legend>
+        <p class="ajuda">Qualquer manutenção existente pode participar.</p>
+        {% if manutencoes %}<div class="lista-selecao">{% for item in manutencoes %}<label class="opcao-selecao"><input
+                    type="checkbox" name="manutencao_ids[]" value="{{ item.id_manutencao }}" {% if item.id_manutencao in
+                    selecionadas %}checked{% endif %}><span><strong>{{ item.titulo }}</strong><small>#{{
+                        item.id_manutencao }} · {{ item.status.value|replace('_', ' ') }} · prazo {{
+                        item.prazo_estimado.strftime('%d/%m/%Y') }}</small></span></label>{% endfor %}</div>
+        {% else %}<div class="estado-vazio">
+            <h2>Não há manutenções cadastradas</h2>
+            <p>Cadastre pelo menos duas manutenções antes de abrir uma votação.</p><a class="botao"
+                href="{{ url_for('manutencoes.cadastrar_formulario') }}">Cadastrar manutenção</a>
+        </div>{% endif %}
+    </fieldset>
+    <div class="campo"><label for="data_fim">Encerramento</label><input id="data_fim" name="data_fim"
+            type="datetime-local" min="{{ data_hora_minima }}" required value="{{ data_fim }}"><small>Horário do
+            condomínio; deve estar no futuro.</small></div>
+    <div class="acoes-formulario"><a class="botao botao-secundario"
+            href="{{ url_for('votacoes.listar') }}">Cancelar</a><button class="botao" type="submit" {% if
+            manutencoes|length < 2 %}disabled{% endif %}>Criar votação</button></div>
+</form>
+{% endblock %}

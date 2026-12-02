@@ -1,10 +1,10 @@
 """Identidade demonstrativa do MVP, sem autenticação real."""
 
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import Unauthorized
 
-from condominio.aplicacao import Ator
-from condominio.dominio import ValidacaoErro
+from condominio.aplicacao import Ator, UsuarioDemonstrativo
+from condominio.dominio import NaoEncontradoErro, PermissaoErro, ValidacaoErro
 from condominio.apresentacao.dependencias import obter_controlador
 
 
@@ -21,6 +21,21 @@ def obter_ator_atual() -> Ator:
     except (TypeError, ValueError, ValidacaoErro) as erro:
         session.pop(CHAVE_USUARIO, None)
         raise Unauthorized("A identidade demonstrativa é inválida.") from erro
+
+
+def contexto_identidade() -> dict[str, UsuarioDemonstrativo | None]:
+    if getattr(g, "ignorar_contexto_identidade", False):
+        return {"usuario_atual": None}
+    id_usuario = session.get(CHAVE_USUARIO)
+    if id_usuario is None:
+        return {"usuario_atual": None}
+    try:
+        ator = Ator(int(id_usuario))
+        usuario = obter_controlador().obter_usuario_demonstrativo(ator)
+    except (TypeError, ValueError, ValidacaoErro, NaoEncontradoErro, PermissaoErro):
+        session.pop(CHAVE_USUARIO, None)
+        return {"usuario_atual": None}
+    return {"usuario_atual": usuario}
 
 
 @identidade_bp.get("/identidade")
