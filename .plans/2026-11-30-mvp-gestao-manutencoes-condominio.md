@@ -6,7 +6,7 @@ Planejar a implementação do MVP do módulo de gestão de manutenções do cond
 
 O plano adota Arquitetura em Camadas e MVC na apresentação. `ControladorCondominio` será a Facade da camada de aplicação: as rotas não acessarão SQL, arquivos ou regras de domínio diretamente.
 
-Este documento é o contrato de implementação e também registra o progresso confirmado no repositório. Em 2026-12-01, os Passos 1, 2 e 3 estão concluídos. O Passo 3 não usa ferramenta de migrations: o DDL versionado é aplicado manualmente pelo phpMyAdmin.
+Este documento é o contrato de implementação e também registra o progresso confirmado no repositório. Em 2026-12-01, os Passos 1 a 6 estão concluídos. O Passo 3 não usa ferramenta de migrations: o DDL versionado e seus ajustes são aplicados manualmente pelo phpMyAdmin.
 
 ### Progresso da implementação
 
@@ -15,7 +15,10 @@ Este documento é o contrato de implementação e também registra o progresso c
 | Passo 1 — Fundação/configuração/factory | **CONCLUÍDO** | `Manutencoes/app.py`, `Manutencoes/condominio/__init__.py`, `config.py`, `extensoes.py`, apresentação inicial e conexão lazy MySQL |
 | Passo 2 — Domínio, erros e contratos | **CONCLUÍDO** | `Manutencoes/condominio/dominio/` e `Manutencoes/tests/dominio/` |
 | Passo 3 — Schema e infraestrutura MySQL | **CONCLUÍDO** | `Manutencoes/sql/schema.sql`, `Manutencoes/condominio/infra/banco/{conexao.py,repositorios.py,unidade_trabalho.py}` e `Manutencoes/tests/infra/` |
-| Passos 4 a 9 | **PENDENTE** | Dependem dos passos anteriores conforme a ordem da seção 18 |
+| Passo 4 — Armazenamento privado | **CONCLUÍDO** | `Manutencoes/condominio/infra/armazenamento/`, composição na factory e `Manutencoes/tests/infra/armazenamento/` |
+| Passo 5 — Facade e casos de uso | **CONCLUÍDO** | `Manutencoes/condominio/aplicacao/`, extensões dos repositories e `Manutencoes/tests/aplicacao/` |
+| Passo 6 — Controllers HTTP e rotas | **CONCLUÍDO** | `Manutencoes/condominio/apresentacao/`, composição da Facade na factory e `Manutencoes/tests/apresentacao/` |
+| Passos 7 a 9 | **PENDENTE** | Views completas e aceite integrado conforme a ordem da seção 18 |
 
 ## 2. Contexto e problema
 
@@ -157,7 +160,7 @@ Não é necessário criar uma entidade `Morador` duplicada neste módulo. `id_mo
 
 ### Parâmetros iniciais recomendados (configuráveis)
 
-- fotos: JPEG, PNG e WebP; até 5 fotos; até 5 MiB por foto;
+- fotos: JPEG, PNG e WebP; até 5 fotos; até 10 MiB por foto;
 - documentos: PDF, JPEG e PNG; até 10 MiB por arquivo;
 - timezone de negócio: `America/Sao_Paulo`, persistindo timestamps em UTC;
 - protocolo: valor aleatório não sequencial, por exemplo prefixo `REP-` mais identificador único. O formato exato deverá ser confirmado.
@@ -306,6 +309,8 @@ classDiagram
 
 ### Passo 4 — Implementar armazenamento privado de uploads
 
+**Estado: CONCLUÍDO em 2026-12-01.** Implementado em `Manutencoes/condominio/infra/armazenamento/{detector.py,local.py,__init__.py}`, integrado à factory em `Manutencoes/condominio/__init__.py` e validado por `Manutencoes/tests/infra/armazenamento/`. O contrato `ArquivoArmazenado` passou a fornecer também a extensão detectada.
+
 1. **Objetivo:** suportar documentos e fotos de modo seguro e substituível.
 2. **Arquivos envolvidos:** criar `infra/armazenamento/local.py` e utilitários de upload; configurar diretório/limites.
 3. **Alterações esperadas:** validação de extensão/MIME/tamanho, UUID físico, metadados originais, leitura segura e remoção compensatória.
@@ -316,6 +321,8 @@ classDiagram
 
 ### Passo 5 — Implementar a Facade `ControladorCondominio`
 
+**Estado: CONCLUÍDO em 2026-12-01.** Implementado em `Manutencoes/condominio/aplicacao/{dtos.py,controlador_condominio.py}`, com API pública em `aplicacao/__init__.py`, políticas expostas pelo container de storage e consultas complementares nos repositories. Os casos de uso das US17–US21 possuem autorização baseada no usuário fictício persistido, relógio/timezone injetáveis, DTOs imutáveis, compensação de arquivos e testes isolados. A composição da Facade na factory e a seleção HTTP do ator permanecem corretamente reservadas ao Passo 6.
+
 1. **Objetivo:** centralizar os casos de uso e manter Controllers HTTP finos.
 2. **Arquivos envolvidos:** criar `condominio/aplicacao/controlador_condominio.py`, DTOs/View Models e serviço de identidade/ator.
 3. **Alterações esperadas:** implementar os métodos definidos na seção 5, autorização por papel, transações e conversão de falhas de infraestrutura em erros da aplicação.
@@ -325,6 +332,8 @@ classDiagram
 7. **Critério de conclusão:** cada US possui caso de uso completo, independente de template e request Flask.
 
 ### Passo 6 — Implementar Controllers HTTP e contratos de rotas
+
+**Estado: CONCLUÍDO em 2026-12-01.** Implementado com Blueprints em `condominio/apresentacao/controllers/`, identidade demonstrativa contendo somente `usuario_id` na sessão, parsers HTTP, handlers 400/401/403/404/409/413/500, PRG, download autorizado e composição de `ControladorCondominio`/`UnidadeTrabalhoMySQL` na factory. Foram criados templates contratuais mínimos para manter todos os GETs executáveis; o conteúdo visual e os formulários completos continuam nos Passos 7 e 8. A suíte HTTP usa Facade injetada, sem MySQL real, e valida os contratos de integração.
 
 1. **Objetivo:** expor os casos de uso via Flask e garantir PRG (Post/Redirect/Get).
 2. **Arquivos envolvidos:** criar Blueprints `manutencoes.py`, `reportes.py`, `votacoes.py`, integração de identidade e handlers de erro.
@@ -366,50 +375,36 @@ classDiagram
 
 ## 8. Arquivos envolvidos
 
-Os caminhos novos são propostas baseadas na estrutura mínima encontrada; poderão ser ajustados apenas se a implementação aprovada definir convenção diferente.
+Esta seção registra o estado real após o Passo 6. “Concluído” significa que a responsabilidade prevista até esta etapa está implementada; templates contratuais serão ampliados visualmente nos Passos 7 e 8.
 
-### Arquivos existentes a modificar
-
-| Caminho | Operação | Estado | Motivo/responsabilidade | Passo |
+| Caminho | Operação realizada | Estado atual | Responsabilidade | Passo |
 |---|---|---|---|---|
-| `Manutencoes/app.py` | MODIFICAR | Confirmado | Remover agenda, SQL/config embutidos e tornar entry point da factory | 1 |
-| `Manutencoes/templates/agenda.html` | REMOVER | Confirmado | View do protótipo sem relação com o domínio; substituída por templates MVC | 7 |
-| `.gitignore` | MODIFICAR | Confirmado e já alterado pelo usuário | Acrescentar `.env`, uploads, caches e venv sem apagar a alteração existente | 1 |
-| `diagrama_T8.md` | MODIFICAR | Confirmado | Registrar o modelo revisado após validação do plano | 2 |
+| `Manutencoes/app.py` | MODIFICADO | **CONCLUÍDO** | Entry point mínimo da application factory | 1 |
+| `.gitignore` | MODIFICADO | **CONCLUÍDO** | Ignorar segredos, uploads, caches e ambiente virtual | 1 |
+| `Manutencoes/requirements.txt` | CRIADO | **CONCLUÍDO** | Dependências reproduzíveis | 1 |
+| `Manutencoes/.env.example` | CRIADO/MODIFICADO | **CONCLUÍDO** | Configurações sem segredos e limites coerentes de upload | 1/6 |
+| `Manutencoes/condominio/{__init__.py,config.py,extensoes.py}` | CRIADO/MODIFICADO | **CONCLUÍDO** | Factory, composição da Facade/UoW, configuração e CSRF | 1/6 |
+| `Manutencoes/condominio/dominio/` | CRIADO | **CONCLUÍDO** | Entidades, enums, erros e contratos neutros | 2 |
+| `diagrama_T8.md` | MODIFICADO | **CONCLUÍDO** | Modelo de domínio revisado | 2 |
+| `Manutencoes/sql/schema.sql` | CRIADO/MODIFICADO | **CONCLUÍDO** | DDL completo, constraints e usuários fictícios | 3/6 |
+| `Manutencoes/sql/alteracao_fotos_10mib.sql` | CRIADO | **CONCLUÍDO** | Ajuste manual de bancos já instalados para fotos de 10 MiB | 6 |
+| `Manutencoes/condominio/infra/banco/` | CRIADO/MODIFICADO | **CONCLUÍDO** | Conexão lazy, repositories parametrizados e UoW | 3/5/6 |
+| `Manutencoes/tests/infra/` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 6** | Schema, UoW e armazenamento sem banco ativo | 3/4/6 |
+| `Manutencoes/condominio/infra/armazenamento/` | CRIADO | **CONCLUÍDO** | Detector binário e storage privado substituível | 4 |
+| `Manutencoes/condominio/aplicacao/` | CRIADO/MODIFICADO | **CONCLUÍDO** | Facade, DTOs, identidade por ID e casos de uso US17–US21 | 5/6 |
+| `Manutencoes/tests/aplicacao/` | CRIADO/MODIFICADO | **CONCLUÍDO** | Testes isolados da Facade e doubles | 5/6 |
+| `Manutencoes/condominio/apresentacao/{dependencias.py,identidade.py,parsers.py,erros.py}` | CRIADO/MODIFICADO | **CONCLUÍDO** | Dependências HTTP, usuário demonstrativo, parsing e erros seguros | 6 |
+| `Manutencoes/condominio/apresentacao/controllers/` | CRIADO/MODIFICADO | **CONCLUÍDO** | Blueprints de manutenção, reportes, votações e página inicial | 1/6 |
+| `Manutencoes/tests/apresentacao/` | CRIADO | **CONCLUÍDO ATÉ O PASSO 6** | Contratos HTTP, PRG, CSRF, uploads, download e códigos de erro | 6 |
+| `Manutencoes/condominio/templates/base.html` | CRIADO | **BASE CONCLUÍDA; EVOLUÇÃO PENDENTE** | Layout inicial a ampliar nos Passos 7/8 | 1/7/8 |
+| `Manutencoes/condominio/templates/identidade/selecionar.html` | CRIADO | **CONCLUÍDO PARA DEMONSTRAÇÃO** | Seleção do usuário fictício ativo | 6 |
+| `Manutencoes/condominio/templates/manutencoes/*.html` | CRIADO | **CONTRATO CONCLUÍDO; VIEW PENDENTE** | Contextos executáveis; formulários/listas completos no Passo 7/8 | 6/7/8 |
+| `Manutencoes/condominio/templates/reportes/*.html` | CRIADO | **CONTRATO CONCLUÍDO; VIEW PENDENTE** | Contextos executáveis; formulário completo no Passo 8 | 6/8 |
+| `Manutencoes/condominio/templates/votacoes/*.html` | CRIADO | **CONTRATO CONCLUÍDO; VIEW PENDENTE** | Contextos executáveis; criação/voto/resultado nos Passos 7/8 | 6/7/8 |
+| `Manutencoes/condominio/static/css/app.css` | CRIADO | **BASE CRIADA; EVOLUÇÃO PENDENTE** | Estilo responsivo/acessível dos Passos 7/8 | 1/7/8 |
+| `Manutencoes/README.md` | A CRIAR | **PENDENTE** | Setup, schema manual, execução e testes | 9 |
 
-### Arquivos novos
-
-| Caminho proposto | Operação | Responsabilidade | Passo |
-|---|---|---|---|
-| `Manutencoes/requirements.txt` | CRIAR | Dependências reproduzíveis | 1 |
-| `Manutencoes/.env.example` | CRIAR | Nomes de configurações sem segredos | 1 |
-| `Manutencoes/condominio/__init__.py` | CRIAR | Application factory | 1 |
-| `Manutencoes/condominio/config.py` | CRIAR | Configuração por ambiente e limites | 1 |
-| `Manutencoes/condominio/dominio/{entidades,enums,excecoes,armazenamento}.py` | CRIAR | Models, regras e portas do domínio | 2 |
-| `Manutencoes/sql/schema.sql` | CRIAR | DDL completo e dados fictícios para aplicação manual no phpMyAdmin | 3 |
-| `Manutencoes/condominio/infra/banco/conexao.py` | MODIFICAR | Confirmado; complementar conexão lazy existente quando necessário | 3 |
-| `Manutencoes/condominio/infra/banco/unidade_trabalho.py` | CRIAR | Fronteira transacional com commit/rollback | 3 |
-| `Manutencoes/condominio/infra/banco/repositorios.py` | CRIAR | Persistência e reconstrução dos agregados via `mysql.connector` | 3 |
-| `Manutencoes/tests/infra/test_schema_sql.py` | CRIAR | Verificação estrutural do DDL sem executar o banco | 3 |
-| `Manutencoes/tests/infra/test_unidade_trabalho.py` | CRIAR | Commit, rollback, fechamento e propagação de erro | 3 |
-| `Manutencoes/condominio/infra/armazenamento/local.py` | CRIAR | Storage privado e seguro | 4 |
-| `Manutencoes/condominio/aplicacao/{controlador_condominio,dtos,identidade}.py` | CRIAR | Facade, entradas/saídas e ator atual | 5 |
-| `Manutencoes/condominio/apresentacao/{manutencoes,reportes,votacoes}.py` | CRIAR | Controllers/Blueprints HTTP | 6 |
-| `Manutencoes/condominio/templates/base.html` | CRIAR | Layout e navegação por papel | 7 |
-| `Manutencoes/condominio/templates/manutencoes/*.html` | CRIAR | Cronograma, cadastro, detalhe e anexo | 7–8 |
-| `Manutencoes/condominio/templates/reportes/*.html` | CRIAR | Formulário e protocolo | 8 |
-| `Manutencoes/condominio/templates/votacoes/*.html` | CRIAR | Criação, voto e resultado | 7–8 |
-| `Manutencoes/condominio/static/css/app.css` | CRIAR | Estilo mínimo responsivo/acessível | 7 |
-| `Manutencoes/tests/{conftest,test_dominio,test_facade,test_repositorios,test_rotas}.py` | CRIAR | Suíte automatizada | 2–9 |
-| `Manutencoes/README.md` | CRIAR | Setup do schema manual, execução e testes | 9 |
-
-Cada pasta Python proposta deverá conter `__init__.py`, ainda que omitido da tabela para evitar repetição.
-
-### Arquivos a remover/renomear
-
-- `Manutencoes/templates/agenda.html`: remover no Passo 7 após as novas Views substituírem a rota inicial.
-- Não há renomeações planejadas.
-- O ambiente virtual versionado (`Manutencoes/bin`, `lib`, `include`, `pyvenv.cfg`) deve deixar de ser versionado, mas sua remoção é uma ação de saneamento potencialmente ampla e não será feita sem aprovação explícita. No mínimo, novos venvs/caches serão ignorados.
+O protótipo `Manutencoes/templates/agenda.html` já não existe e não há rota de agenda remanescente. O ambiente virtual continua no diretório do projeto, mas está ignorado; sua remoção física não faz parte deste passo.
 
 ## 9. Banco de dados e schema SQL manual
 
@@ -443,12 +438,17 @@ Não será adotada ferramenta de migration neste MVP. `Manutencoes/sql/schema.sq
 
 O schema deve ser aplicado manualmente e nunca automaticamente ao importar a aplicação. Alterações futuras exigirão novo script SQL explicitamente revisado.
 
+Para bancos que já receberam o schema antes da decisão de 10 MiB por foto, aplicar também `Manutencoes/sql/alteracao_fotos_10mib.sql`. Instalações novas já recebem o limite correto diretamente de `schema.sql`.
+
 ## 10. APIs e contratos
 
 O MVP será HTML server-side. “Contrato” abaixo define rotas, dados principais e resultado; não implica API JSON.
 
 | Método e rota | Papel | Entrada | Saída principal |
 |---|---|---|---|
+| `GET /identidade` | público demonstrativo | — | seleção de usuário fictício ativo |
+| `POST /identidade` | público demonstrativo | `usuario_id` | grava somente o ID na sessão e redireciona |
+| `POST /identidade/sair` | usuário selecionado | — | remove identidade/última confirmação e redireciona |
 | `GET /manutencoes` | morador/síndico | — | lista ativa/agendada ou estado vazio |
 | `GET /manutencoes/<id>` | morador/síndico | id | detalhe; morador recebe só documentos públicos |
 | `GET /sindico/manutencoes/nova` | síndico | — | formulário US17 |
@@ -577,17 +577,17 @@ Todos os POST recebem token CSRF. Datas HTML são interpretadas no timezone do c
 
 ### Qualidade transversal
 
-- [ ] Controllers não executam SQL nem manipulam caminho físico diretamente.
-- [ ] Casos de uso passam pela Facade `ControladorCondominio`.
+- [x] Controllers não executam SQL nem manipulam caminho físico diretamente.
+- [x] Casos de uso passam pela Facade `ControladorCondominio`.
 - [ ] Segredos não permanecem no código ou histórico novo; credencial exposta é rotacionada.
-- [ ] Uploads não são públicos por URL direta e POSTs usam CSRF.
+- [x] Uploads não são públicos por URL direta e POSTs usam CSRF.
 - [ ] Schema SQL manual e setup são documentados e reproduzíveis.
 - [ ] Testes unitários, integração e web definidos na seção 12 passam.
 - [ ] Funcionalidades do protótipo de agenda são removidas sem deixar rotas mortas.
 
 ## 14. Riscos
 
-- **Identidade ausente:** sem usuário atual/papel, não é possível garantir autorização nem voto único por morador. É o principal bloqueio de desenho final.
+- **Identidade demonstrativa:** resolvida no Passo 6 pela seleção de `usuario_id` ativo em sessão; o papel continua vindo da tabela `usuario`. Não é autenticação real e permanece uma limitação consciente do MVP.
 - **Credencial exposta:** a senha MySQL atual está versionada em `app.py`; movê-la para ambiente não invalida a credencial. Ela deve ser rotacionada fora do repositório.
 - **Ambiente virtual versionado:** aumenta ruído/tamanho, pode esconder dependências reais e contém binários específicos da máquina.
 - **MySQL desconhecido:** versão/DDL e existência de tabelas de usuários não foram informadas; constraints/checks precisam ser confirmados.
@@ -638,9 +638,9 @@ R: sera construido para condominio unico.
 4. **Q4 — US17 (parcialmente respondida):** ACs oficiais recebidos; limites máximos de texto e catálogo de tipos de manutenção continuam não definidos.
 
 5. **Q5 — US18 (respondida quanto a formato/tamanho/tipo):** PDF/JPG/PNG, 10 MiB, Orçamento/Nota Fiscal. Quantidade de documentos e visibilidade padrão continuam não definidas.
-6. **Q6 — Fotos:** confirmar JPEG/PNG/WebP, 5 MiB cada e máximo de cinco.
+6. **Q6 — Fotos (respondida):** JPEG/PNG/WebP, até 10 MiB cada e máximo de cinco.
 7. **Q7 — Votação:** resultados devem ficar ocultos durante a vigência? Empate exige apenas exibição ou alguma regra de desempate?
-8. **Q8 — Elegibilidade:** qualquer manutenção pode ser opção ou apenas `AGENDADA`/reportes aprovados? O texto atual fala em opções de manutenção, não em chamados.
+8. **Q8 — Elegibilidade (respondida):** qualquer manutenção existente pode ser opção; chamados não são opções de votação.
 9. **Q9 — Protocolo:** há formato institucional obrigatório e o morador poderá consultar o reporte depois, ou somente receber confirmação?
 10. **Q10 — Deploy:** qual versão de MySQL e onde ficará o volume persistente de uploads?
 
@@ -651,10 +651,10 @@ Q1 e Q2 já foram refletidas nos contratos e no schema manual. As demais podem u
 1. Passo 1 concluído (fundação/configuração).
 2. Passo 2 concluído e ajustado aos ACs oficiais de US17/US18.
 3. Passo 3 concluído (schema manual, repositories e unidade de trabalho).
-4. Executar Passo 4 (storage) sobre os contratos e o schema estabilizados.
-5. Executar Passo 5 (Facade), fechando casos de uso antes da interface.
-6. Executar Passo 6 (Controllers/rotas).
-7. Executar Passos 7 e 8 (Views por perfil).
+4. Passo 4 concluído (storage privado, detector e políticas de upload).
+5. Passo 5 concluído (Facade, DTOs e casos de uso isolados).
+6. Passo 6 concluído (Controllers/rotas, identidade demonstrativa e composição HTTP).
+7. Executar Passos 7 e 8 (Views completas por perfil sobre os contratos já funcionais).
 8. Executar Passo 9 (integração, segurança, documentação e aceite).
 
 Não avançar para implementação até aprovação explícita deste plano. Alterações futuras de escopo devem atualizar este arquivo para que ele permaneça como contrato técnico da sprint.

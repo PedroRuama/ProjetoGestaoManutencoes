@@ -1,0 +1,225 @@
+from datetime import date
+from io import BytesIO
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+
+from condominio import create_app
+from condominio.aplicacao import (
+    ChamadoCriado,
+    DocumentoDownload,
+    UsuarioDemonstrativo,
+)
+from condominio.dominio import PermissaoErro, StatusVotacao
+
+
+class ControladorHTTPFake:
+    def __init__(self) -> None:
+        self.chamadas = []
+        self.erro = None
+
+    def _registrar(self, nome, *args):
+        self.chamadas.append((nome, args))
+        if self.erro is not None:
+            raise self.erro
+
+    def listar_usuarios_demonstrativos(self):
+        self._registrar("listar_usuarios_demonstrativos")
+        return (
+            UsuarioDemonstrativo(1, "Moradora", "MORADOR"),
+            UsuarioDemonstrativo(5, "Síndica", "SINDICO"),
+        )
+
+    def validar_acesso_gestao(self, ator):
+        self._registrar("validar_acesso_gestao", ator)
+
+    def validar_acesso_morador(self, ator):
+        self._registrar("validar_acesso_morador", ator)
+
+    def listar_manutencoes_em_curso(self, ator):
+        self._registrar("listar_manutencoes_em_curso", ator)
+        return ()
+
+    def listar_manutencoes_para_votacao(self, ator):
+        self._registrar("listar_manutencoes_para_votacao", ator)
+        return ()
+
+    def detalhar_manutencao(self, id_manutencao, ator):
+        self._registrar("detalhar_manutencao", id_manutencao, ator)
+        return SimpleNamespace(id_manutencao=id_manutencao, titulo="Elevador")
+
+    def cadastrar_manutencao(self, entrada, ator):
+        self._registrar("cadastrar_manutencao", entrada, ator)
+        return SimpleNamespace(id_manutencao=7)
+
+    def anexar_documento(self, id_manutencao, entrada, ator):
+        self._registrar("anexar_documento", id_manutencao, entrada, ator)
+        return SimpleNamespace(id_documento=8)
+
+    def baixar_documento(self, id_documento, ator):
+        self._registrar("baixar_documento", id_documento, ator)
+        return DocumentoDownload(
+            "laudo.pdf", "application/pdf", 8, BytesIO(b"%PDF-ok")
+        )
+
+    def abrir_chamado_mudanca(self, entrada, ator):
+        self._registrar("abrir_chamado_mudanca", entrada, ator)
+        return ChamadoCriado(3, "REP-TESTE")
+
+    def listar_votacoes(self, ator):
+        self._registrar("listar_votacoes", ator)
+        return ()
+
+    def detalhar_votacao(self, id_votacao, ator):
+        self._registrar("detalhar_votacao", id_votacao, ator)
+        return SimpleNamespace(
+            id_votacao=id_votacao,
+            status=StatusVotacao.ABERTA,
+            resultado=None,
+        )
+
+    def levantar_votacao_prioridade(self, entrada, ator):
+        self._registrar("levantar_votacao_prioridade", entrada, ator)
+        return SimpleNamespace(id_votacao=9)
+
+    def registrar_voto(self, id_votacao, id_opcao, ator):
+        self._registrar("registrar_voto", id_votacao, id_opcao, ator)
+        return SimpleNamespace(id_voto=10)
+
+
+class RotasTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.diretorio = TemporaryDirectory()
+        self.controlador = ControladorHTTPFake()
+        self.app = create_app(
+            "testing",
+            {
+                "UPLOAD_ROOT": self.diretorio.name,
+                "CONTROLADOR_CONDOMINIO": self.controlador,
+            },
+        )
+        self.cliente = self.app.test_client()
+
+    def tearDown(self) -> None:
+        self.diretorio.cleanup()
+
+    def identificar(self, id_usuario=1):
+        with self.cliente.session_transaction() as sessao:
+            sessao["usuario_id"] = id_usuario
+
+    def test_rotas_protegidas_exigem_identidade(self):
+        for caminho in ("/manutencoes", "/reportes/novo", "/votacoes"):
+            with self.subTest(caminho=caminho):
+                self.assertEqual(self.cliente.get(caminho).status_code, 401)
+
+    def test_selecao_demonstrativa_armazena_somente_id(self):
+        resposta = self.cliente.post("/identidade", data={"usuario_id": "5"})
+        self.assertEqual(resposta.status_code, 302)
+        with self.cliente.session_transaction() as sessao:
+            self.assertEqual(sessao["usuario_id"], 5)
+            self.assertNotIn("papel", sessao)
+
+    def test_gets_fornecem_contextos_sem_banco_direto(self):
+        self.identificar()
+        for caminho in (
+            "/manutencoes", "/manutencoes/4", "/reportes/novo",
+            "/votacoes", "/votacoes/2",
+        ):
+            with self.subTest(caminho=caminho):
+                self.assertEqual(self.cliente.get(caminho).status_code, 200)
+
+    def test_cadastro_converte_datas_e_aplica_prg(self):
+        self.identificar(5)
+        resposta = self.cliente.post(
+            "/sindico/manutencoes",
+            data={
+                "titulo": "Elevador", "tipo": "Preventiva",
+                "data_prevista": "2026-12-10", "descricao": "Revisão",
+                "prazo_estimado": "2026-12-12",
+            },
+        )
+        self.assertEqual(resposta.status_code, 302)
+        self.assertTrue(resposta.location.endswith("/manutencoes/7"))
+        entrada = self.controlador.chamadas[-1][1][0]
+        self.assertEqual(entrada.data_prevista, date(2026, 12, 10))
+
+    def test_anexo_multipart_e_download_autorizado(self):
+        self.identificar(5)
+        resposta = self.cliente.post(
+            "/sindico/manutencoes/7/documentos",
+            data={
+                "tipo_documento": "ORCAMENTO", "publico": "on",
+                "arquivo": (BytesIO(b"%PDF-ok"), "laudo.pdf"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resposta.status_code, 302)
+        entrada = self.controlador.chamadas[-1][1][1]
+        self.assertEqual(entrada.arquivo.nome_original, "laudo.pdf")
+        self.assertTrue(entrada.publico)
+        resposta = self.cliente.get("/documentos/8/download")
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.data, b"%PDF-ok")
+        self.assertEqual(resposta.mimetype, "application/pdf")
+
+    def test_reporte_redireciona_e_restringe_confirmacao(self):
+        self.identificar(1)
+        resposta = self.cliente.post(
+            "/reportes",
+            data={
+                "localizacao": "Garagem",
+                "descricao": "Infiltração extensa na parede.",
+                "fotos[]": (BytesIO(b"\x89PNG\r\n\x1a\n"), "foto.png"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resposta.status_code, 302)
+        self.assertTrue(resposta.location.endswith("/reportes/REP-TESTE/confirmacao"))
+        self.assertEqual(self.cliente.get(resposta.location).status_code, 200)
+        self.assertEqual(
+            self.cliente.get("/reportes/REP-OUTRO/confirmacao").status_code, 404
+        )
+
+    def test_votacao_converte_ids_datetime_e_voto_aplica_prg(self):
+        self.identificar(5)
+        resposta = self.cliente.post(
+            "/sindico/votacoes",
+            data={
+                "manutencao_ids[]": ["1", "2"],
+                "data_fim": "2026-12-20T18:30",
+            },
+        )
+        self.assertEqual(resposta.status_code, 302)
+        entrada = self.controlador.chamadas[-1][1][0]
+        self.assertEqual(entrada.ids_manutencao, (1, 2))
+        self.assertIsNotNone(entrada.data_fim.utcoffset())
+        self.identificar(1)
+        resposta = self.cliente.post("/votacoes/9/votos", data={"opcao_id": "3"})
+        self.assertEqual(resposta.status_code, 302)
+        self.assertTrue(resposta.location.endswith("/votacoes/9"))
+
+    def test_erros_da_facade_preservam_status(self):
+        self.identificar()
+        self.controlador.erro = PermissaoErro("Operação restrita.")
+        resposta = self.cliente.get("/manutencoes")
+        self.assertEqual(resposta.status_code, 403)
+        self.assertIn("Operação restrita".encode(), resposta.data)
+
+    def test_csrf_eh_obrigatorio_quando_habilitado(self):
+        with TemporaryDirectory() as diretorio:
+            app = create_app(
+                "testing",
+                {
+                    "UPLOAD_ROOT": diretorio,
+                    "CONTROLADOR_CONDOMINIO": self.controlador,
+                    "WTF_CSRF_ENABLED": True,
+                },
+            )
+            resposta = app.test_client().post(
+                "/identidade", data={"usuario_id": "1"}
+            )
+            self.assertEqual(resposta.status_code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()
