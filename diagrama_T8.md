@@ -84,7 +84,7 @@ classDiagram
     }
 
     class ControladorCondominio {
-        <<Facade - Passo 5>>
+        << Facade >>
         +cadastrar_manutencao(dados, ator)
         +anexar_documento(id, arquivo, metadados, ator)
         +listar_manutencoes_em_curso(ator)

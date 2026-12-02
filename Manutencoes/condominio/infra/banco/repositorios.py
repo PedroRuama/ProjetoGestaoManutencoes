@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from collections.abc import Sequence
 from typing import Any, Iterator
 
 from mysql.connector import IntegrityError, MySQLConnection
@@ -159,6 +160,40 @@ class RepositorioManutencaoMySQL:
             linhas = cursor.fetchall()
         return [self._mapear_manutencao(linha, []) for linha in linhas]
 
+    def listar(self) -> list[Manutencao]:
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                """
+                SELECT id, titulo, tipo, data_prevista, descricao, status,
+                       prazo_estimado, criado_por
+                FROM manutencao
+                ORDER BY data_prevista, prazo_estimado, id
+                """
+            )
+            linhas = cursor.fetchall()
+        return [self._mapear_manutencao(linha, []) for linha in linhas]
+
+    def buscar_por_ids(self, ids: Sequence[int]) -> list[Manutencao]:
+        ids_unicos = tuple(dict.fromkeys(ids))
+        if not ids_unicos:
+            return []
+        marcadores = ", ".join(["%s"] * len(ids_unicos))
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                f"""
+                SELECT id, titulo, tipo, data_prevista, descricao, status,
+                       prazo_estimado, criado_por
+                FROM manutencao
+                WHERE id IN ({marcadores})
+                """,
+                ids_unicos,
+            )
+            linhas = cursor.fetchall()
+        por_id = {
+            linha["id"]: self._mapear_manutencao(linha, []) for linha in linhas
+        }
+        return [por_id[item] for item in ids_unicos if item in por_id]
+
     def adicionar_documento(self, documento: Documento) -> Documento:
         with _cursor(self._conexao) as cursor:
             cursor.execute(
@@ -258,43 +293,49 @@ class RepositorioChamadoMySQL:
         self._conexao = conexao
 
     def adicionar(self, chamado: Chamado) -> Chamado:
-        with _cursor(self._conexao) as cursor:
-            cursor.execute(
-                """
-                INSERT INTO chamado_mudanca (
-                    morador_id, protocolo, localizacao, descricao, status, criado_em
-                ) VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                (
-                    chamado.id_morador,
-                    chamado.protocolo,
-                    chamado.localizacao,
-                    chamado.descricao,
-                    chamado.status.value,
-                    _para_mysql(chamado.criado_em),
-                ),
-            )
-            chamado.id_chamado = cursor.lastrowid
-            for foto in chamado.fotos:
+        try:
+            with _cursor(self._conexao) as cursor:
                 cursor.execute(
                     """
-                    INSERT INTO foto_chamado (
-                        chamado_id, nome_original, nome_armazenado, mime_type,
-                        extensao, tamanho_bytes, criado_em
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    INSERT INTO chamado_mudanca (
+                        morador_id, protocolo, localizacao, descricao,
+                        status, criado_em
+                    ) VALUES (%s, %s, %s, %s, %s, %s)
                     """,
                     (
-                        chamado.id_chamado,
-                        foto.nome_original,
-                        foto.nome_armazenado,
-                        foto.mime_type,
-                        foto.extensao,
-                        foto.tamanho_bytes,
-                        _para_mysql(foto.criado_em),
+                        chamado.id_morador,
+                        chamado.protocolo,
+                        chamado.localizacao,
+                        chamado.descricao,
+                        chamado.status.value,
+                        _para_mysql(chamado.criado_em),
                     ),
                 )
-                foto.id_foto = cursor.lastrowid
-                foto.id_chamado = chamado.id_chamado
+                chamado.id_chamado = cursor.lastrowid
+                for foto in chamado.fotos:
+                    cursor.execute(
+                        """
+                        INSERT INTO foto_chamado (
+                            chamado_id, nome_original, nome_armazenado,
+                            mime_type, extensao, tamanho_bytes, criado_em
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            chamado.id_chamado,
+                            foto.nome_original,
+                            foto.nome_armazenado,
+                            foto.mime_type,
+                            foto.extensao,
+                            foto.tamanho_bytes,
+                            _para_mysql(foto.criado_em),
+                        ),
+                    )
+                    foto.id_foto = cursor.lastrowid
+                    foto.id_chamado = chamado.id_chamado
+        except IntegrityError as erro:
+            if erro.errno == 1062 and "uq_chamado_protocolo" in str(erro):
+                raise ConflitoErro("Já existe um chamado com este protocolo.") from erro
+            raise
         return chamado
 
     def buscar_por_protocolo(self, protocolo: str) -> Chamado:
@@ -403,6 +444,76 @@ class RepositorioVotacaoMySQL:
             _opcoes=self._listar_opcoes(id_votacao),
             _votos=self._listar_votos(id_votacao),
         )
+
+    def listar(self) -> list[Votacao]:
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                """
+                SELECT id, data_inicio, data_fim, criado_por
+                FROM votacao
+                ORDER BY data_inicio DESC, id DESC
+                """
+            )
+            linhas_votacoes = cursor.fetchall()
+        if not linhas_votacoes:
+            return []
+
+        ids = tuple(linha["id"] for linha in linhas_votacoes)
+        marcadores = ", ".join(["%s"] * len(ids))
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                f"""
+                SELECT id, votacao_id, manutencao_id
+                FROM opcao_votacao
+                WHERE votacao_id IN ({marcadores})
+                ORDER BY votacao_id, id
+                """,
+                ids,
+            )
+            linhas_opcoes = cursor.fetchall()
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                f"""
+                SELECT id, votacao_id, opcao_id, morador_id, votado_em
+                FROM voto
+                WHERE votacao_id IN ({marcadores})
+                ORDER BY votacao_id, id
+                """,
+                ids,
+            )
+            linhas_votos = cursor.fetchall()
+
+        opcoes: dict[int, list[OpcaoVotacao]] = {item: [] for item in ids}
+        votos: dict[int, list[Voto]] = {item: [] for item in ids}
+        for linha in linhas_opcoes:
+            opcoes[linha["votacao_id"]].append(
+                OpcaoVotacao(
+                    id_opcao=linha["id"],
+                    id_votacao=linha["votacao_id"],
+                    id_manutencao=linha["manutencao_id"],
+                )
+            )
+        for linha in linhas_votos:
+            votos[linha["votacao_id"]].append(
+                Voto(
+                    id_voto=linha["id"],
+                    id_votacao=linha["votacao_id"],
+                    id_opcao=linha["opcao_id"],
+                    id_morador=linha["morador_id"],
+                    votado_em=_do_mysql(linha["votado_em"]),
+                )
+            )
+        return [
+            Votacao(
+                id_votacao=linha["id"],
+                data_inicio=_do_mysql(linha["data_inicio"]),
+                data_fim=_do_mysql(linha["data_fim"]),
+                criado_por=linha["criado_por"],
+                _opcoes=opcoes[linha["id"]],
+                _votos=votos[linha["id"]],
+            )
+            for linha in linhas_votacoes
+        ]
 
     def adicionar_voto(self, voto: Voto) -> Voto:
         try:

@@ -40,8 +40,8 @@ class ConfiguracaoBase:
     DB_PASSWORD = os.getenv("DB_PASSWORD")
 
     UPLOAD_ROOT = _caminho_upload()
-    MAX_CONTENT_LENGTH = _inteiro("MAX_CONTENT_LENGTH", 25 * 1024 * 1024)
-    MAX_PHOTO_SIZE = _inteiro("MAX_PHOTO_SIZE", 5 * 1024 * 1024)
+    MAX_CONTENT_LENGTH = _inteiro("MAX_CONTENT_LENGTH", 55 * 1024 * 1024)
+    MAX_PHOTO_SIZE = _inteiro("MAX_PHOTO_SIZE", 10 * 1024 * 1024)
     MAX_DOCUMENT_SIZE = _inteiro("MAX_DOCUMENT_SIZE", 10 * 1024 * 1024)
     MAX_REPORT_PHOTOS = _inteiro("MAX_REPORT_PHOTOS", 5)
     APP_TIMEZONE = os.getenv("APP_TIMEZONE", "America/Sao_Paulo")

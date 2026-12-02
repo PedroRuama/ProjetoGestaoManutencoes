@@ -27,6 +27,7 @@ class ArmazenamentoMemoria:
             nome_original=arquivo.nome_original,
             nome_armazenado=nome_armazenado,
             mime_type=arquivo.mime_type,
+            extensao=".pdf",
             tamanho_bytes=arquivo.tamanho_bytes,
         )
 

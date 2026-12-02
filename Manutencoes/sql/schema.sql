@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS foto_chamado (
         ON DELETE CASCADE,
     CONSTRAINT uq_foto_nome_armazenado UNIQUE (nome_armazenado),
     CONSTRAINT chk_foto_tamanho
-        CHECK (tamanho_bytes > 0 AND tamanho_bytes <= 5242880),
+        CHECK (tamanho_bytes > 0 AND tamanho_bytes <= 10485760),
     CONSTRAINT chk_foto_formato_coerente CHECK (
         (mime_type = 'image/jpeg' AND extensao IN ('.jpg', '.jpeg')) OR
         (mime_type = 'image/png' AND extensao = '.png') OR

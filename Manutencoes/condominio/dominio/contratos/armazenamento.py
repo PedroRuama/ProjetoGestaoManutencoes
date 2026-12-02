@@ -64,6 +64,7 @@ class ArquivoArmazenado:
     nome_original: str
     nome_armazenado: str
     mime_type: str
+    extensao: str
     tamanho_bytes: int
 
 
