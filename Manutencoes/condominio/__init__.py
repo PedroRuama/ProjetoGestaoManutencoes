@@ -22,7 +22,7 @@ from condominio.apresentacao.controllers import (
     votacoes_bp,
 )
 from condominio.apresentacao.erros import registrar_tratadores_de_erro
-from condominio.apresentacao.identidade import identidade_bp
+from condominio.apresentacao.identidade import contexto_identidade, identidade_bp
 
 
 def create_app(
@@ -74,6 +74,7 @@ def create_app(
     app.register_blueprint(manutencoes_bp)
     app.register_blueprint(reportes_bp)
     app.register_blueprint(votacoes_bp)
+    app.context_processor(contexto_identidade)
     app.teardown_appcontext(fechar_conexao)
     registrar_tratadores_de_erro(app)
 

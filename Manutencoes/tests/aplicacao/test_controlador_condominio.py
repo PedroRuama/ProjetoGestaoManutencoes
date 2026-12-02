@@ -133,6 +133,12 @@ class ControladorCondominioTest(unittest.TestCase):
             ), Ator(2)
         )
         self.assertIsNone(detalhe.resultado)
+        self.assertEqual(
+            tuple(opcao.titulo_manutencao for opcao in detalhe.opcoes),
+            ("Elevador", "Elevador"),
+        )
+        consultado = self.controlador.detalhar_votacao(detalhe.id_votacao, Ator(1))
+        self.assertEqual(consultado.opcoes[0].titulo_manutencao, "Elevador")
         self.controlador.registrar_voto(detalhe.id_votacao, detalhe.opcoes[0].id_opcao, Ator(1))
         with self.assertRaises(ConflitoErro):
             self.controlador.registrar_voto(detalhe.id_votacao, detalhe.opcoes[1].id_opcao, Ator(1))

@@ -1,3 +1,35 @@
 {% extends "base.html" %}
-{% block titulo %}Detalhe da votação{% endblock %}
-{% block conteudo %}<h1>Votação {{ votacao.id_votacao }}</h1><p>Contexto do detalhe preparado.</p>{% endblock %}
+{% block titulo %}Votação #{{ votacao.id_votacao }}{% endblock %}
+{% block conteudo %}
+<nav class="migalhas" aria-label="Navegação estrutural"><a href="{{ url_for('votacoes.listar') }}">Votações</a><span
+        aria-hidden="true">/</span><span>#{{ votacao.id_votacao }}</span></nav>
+<header class="cabecalho-pagina">
+    <div>
+        <p class="sobrelinha">Votação #{{ votacao.id_votacao }}</p>
+        <h1>Prioridade de manutenção</h1><span class="badge badge-{{ votacao.status.value|lower }}">{{
+            votacao.status.value }}</span>
+    </div>
+</header>
+<section class="painel">
+    <h2>Período</h2>
+    <dl class="dados-detalhe">
+        <div>
+            <dt>Início</dt>
+            <dd>{{ votacao.data_inicio.strftime('%d/%m/%Y %H:%M') }}</dd>
+        </div>
+        <div>
+            <dt>Encerramento</dt>
+            <dd>{{ votacao.data_fim.strftime('%d/%m/%Y %H:%M') }}</dd>
+        </div>
+    </dl>
+</section>
+<section class="painel">
+    <h2>Opções</h2>
+    <ol class="lista-opcoes">{% for opcao in votacao.opcoes %}<li>
+            <div><strong>{{ opcao.titulo_manutencao }}</strong><span>Manutenção #{{ opcao.id_manutencao }}</span></div>
+            {% if votacao.resultado is not none %}<span>{{ votacao.resultado.get(opcao.id_opcao, 0) }} voto(s)</span>{%
+            endif %}
+        </li>{% endfor %}</ol>{% if votacao.resultado is none %}<p class="ajuda">O resultado permanece oculto até o
+        encerramento.</p>{% endif %}
+</section>
+{% endblock %}

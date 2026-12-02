@@ -1,3 +1,22 @@
 {% extends "base.html" %}
 {% block titulo %}Cadastrar manutenção{% endblock %}
-{% block conteudo %}<h1>Cadastrar manutenção</h1><p>Contrato de rota pronto para a View do Passo 7.</p>{% endblock %}
+{% block conteudo %}
+<nav class="migalhas" aria-label="Navegação estrutural">
+    <a href="{{ url_for('manutencoes.listar') }}">Manutenções</a><span aria-hidden="true">/</span><span>Nova manutenção</span>
+</nav>
+<header class="cabecalho-pagina">
+    <div><p class="sobrelinha">US17</p><h1>Cadastrar manutenção</h1><p>Inclua a atividade no cronograma do condomínio.</p></div>
+</header>
+{% if erro %}<div class="alerta alerta-erro" role="alert"><strong>Não foi possível cadastrar.</strong> {{ erro }}</div>{% endif %}
+<form class="painel formulario" method="post" action="{{ url_for('manutencoes.cadastrar') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="campo"><label for="titulo">Título</label><input id="titulo" name="titulo" maxlength="160" required value="{{ dados.get('titulo', '') }}" autocomplete="off"></div>
+    <div class="campo"><label for="tipo">Tipo</label><input id="tipo" name="tipo" maxlength="80" required value="{{ dados.get('tipo', '') }}" autocomplete="off"></div>
+    <div class="grade-formulario">
+        <div class="campo"><label for="data_prevista">Data prevista</label><input id="data_prevista" name="data_prevista" type="date" min="{{ data_minima }}" required value="{{ dados.get('data_prevista', '') }}"><small>Não pode ser anterior a {{ data_minima|replace('-', '/') }}.</small></div>
+        <div class="campo"><label for="prazo_estimado">Prazo final estimado</label><input id="prazo_estimado" name="prazo_estimado" type="date" min="{{ data_minima }}" required value="{{ dados.get('prazo_estimado', '') }}"><small>Deve ser igual ou posterior à data prevista.</small></div>
+    </div>
+    <div class="campo"><label for="descricao">Descrição do serviço</label><textarea id="descricao" name="descricao" rows="6" required>{{ dados.get('descricao', '') }}</textarea></div>
+    <div class="acoes-formulario"><a class="botao botao-secundario" href="{{ url_for('manutencoes.listar') }}">Cancelar</a><button class="botao" type="submit">Cadastrar manutenção</button></div>
+</form>
+{% endblock %}

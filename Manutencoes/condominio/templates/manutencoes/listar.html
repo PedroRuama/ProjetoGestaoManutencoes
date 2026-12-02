@@ -1,3 +1,17 @@
 {% extends "base.html" %}
-{% block titulo %}Manutenções{% endblock %}
-{% block conteudo %}<h1>Manutenções</h1><p>Contexto preparado para {{ manutencoes|length }} manutenção(ões).</p>{% endblock %}
+{% block titulo %}Cronograma de manutenções{% endblock %}
+{% block conteudo %}
+<header class="cabecalho-pagina">
+    <div><p class="sobrelinha">Cronograma</p><h1>Manutenções</h1><p>Acompanhe status, realização e prazo final.</p></div>
+    {% if usuario_atual and usuario_atual.papel in ['SINDICO', 'ADMINISTRADOR'] %}<a class="botao" href="{{ url_for('manutencoes.cadastrar_formulario') }}">Nova manutenção</a>{% endif %}
+</header>
+{% if manutencoes %}
+<div class="grade-cartoes">
+    {% for item in manutencoes %}
+    <article class="cartao"><div class="cartao-topo"><span class="badge badge-{{ item.status.value|lower }}">{{ item.status.value|replace('_', ' ') }}</span><span>#{{ item.id_manutencao }}</span></div><h2><a href="{{ url_for('manutencoes.detalhar', id_manutencao=item.id_manutencao) }}">{{ item.titulo }}</a></h2><dl class="dados-resumo"><div><dt>Prevista</dt><dd>{{ item.data_prevista.strftime('%d/%m/%Y') }}</dd></div><div><dt>Prazo</dt><dd>{{ item.prazo_estimado.strftime('%d/%m/%Y') }}</dd></div></dl></article>
+    {% endfor %}
+</div>
+{% else %}
+<section class="estado-vazio"><h2>Nenhuma manutenção em acompanhamento</h2><p>Quando houver atividades agendadas, em andamento ou atrasadas, elas aparecerão aqui.</p>{% if usuario_atual and usuario_atual.papel in ['SINDICO', 'ADMINISTRADOR'] %}<a class="botao" href="{{ url_for('manutencoes.cadastrar_formulario') }}">Cadastrar primeira manutenção</a>{% endif %}</section>
+{% endif %}
+{% endblock %}
