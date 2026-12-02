@@ -345,6 +345,8 @@ classDiagram
 
 ### Passo 7 — Construir Views do síndico (US17, US18 e criação da US21)
 
+**Estado: CONCLUÍDO em 2026-12-01.** Foram implementados o layout compartilhado, seleção de identidade diretamente no início, navegação de acesso no conteúdo conforme o papel persistido, feedback por `flash`, formulários completos de cadastro de manutenção, anexo de documento e criação de votação, além das listas e detalhes necessários à jornada sem URLs manuais. Erros recuperáveis retornam ao formulário com status 400 e preservam apenas dados não sensíveis; arquivos nunca são repopulados. As opções de votação agora expõem títulos carregados em lote, a autorização de upload é verificada antes do parsing e a renderização do erro 500 não reconsulta a identidade. A suíte acumulada possui 70 testes aprovados. O voto, reporte e acabamento específico do morador permanecem no Passo 8.
+
 1. **Objetivo:** oferecer formulários e feedback acessíveis ao síndico.
 2. **Arquivos envolvidos:** criar layout, templates de cronograma/cadastro/detalhe/anexo e criação de votação; criar CSS mínimo.
 3. **Alterações esperadas:** campos obrigatórios, erros por campo, seleção de duas ou mais manutenções, datas, visibilidade de documento e feedback de sucesso.
@@ -375,7 +377,7 @@ classDiagram
 
 ## 8. Arquivos envolvidos
 
-Esta seção registra o estado real após o Passo 6. “Concluído” significa que a responsabilidade prevista até esta etapa está implementada; templates contratuais serão ampliados visualmente nos Passos 7 e 8.
+Esta seção registra o estado real após o Passo 7. “Concluído” significa que a responsabilidade prevista até esta etapa está implementada; reporte, voto e acabamento específico do morador serão ampliados no Passo 8.
 
 | Caminho | Operação realizada | Estado atual | Responsabilidade | Passo |
 |---|---|---|---|---|
@@ -383,7 +385,7 @@ Esta seção registra o estado real após o Passo 6. “Concluído” significa 
 | `.gitignore` | MODIFICADO | **CONCLUÍDO** | Ignorar segredos, uploads, caches e ambiente virtual | 1 |
 | `Manutencoes/requirements.txt` | CRIADO | **CONCLUÍDO** | Dependências reproduzíveis | 1 |
 | `Manutencoes/.env.example` | CRIADO/MODIFICADO | **CONCLUÍDO** | Configurações sem segredos e limites coerentes de upload | 1/6 |
-| `Manutencoes/condominio/{__init__.py,config.py,extensoes.py}` | CRIADO/MODIFICADO | **CONCLUÍDO** | Factory, composição da Facade/UoW, configuração e CSRF | 1/6 |
+| `Manutencoes/condominio/{__init__.py,config.py,extensoes.py}` | CRIADO/MODIFICADO | **CONCLUÍDO** | Factory, composição da Facade/UoW, configuração, CSRF e contexto de identidade persistida | 1/6/7 |
 | `Manutencoes/condominio/dominio/` | CRIADO | **CONCLUÍDO** | Entidades, enums, erros e contratos neutros | 2 |
 | `diagrama_T8.md` | MODIFICADO | **CONCLUÍDO** | Modelo de domínio revisado | 2 |
 | `Manutencoes/sql/schema.sql` | CRIADO/MODIFICADO | **CONCLUÍDO** | DDL completo, constraints e usuários fictícios | 3/6 |
@@ -391,17 +393,17 @@ Esta seção registra o estado real após o Passo 6. “Concluído” significa 
 | `Manutencoes/condominio/infra/banco/` | CRIADO/MODIFICADO | **CONCLUÍDO** | Conexão lazy, repositories parametrizados e UoW | 3/5/6 |
 | `Manutencoes/tests/infra/` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 6** | Schema, UoW e armazenamento sem banco ativo | 3/4/6 |
 | `Manutencoes/condominio/infra/armazenamento/` | CRIADO | **CONCLUÍDO** | Detector binário e storage privado substituível | 4 |
-| `Manutencoes/condominio/aplicacao/` | CRIADO/MODIFICADO | **CONCLUÍDO** | Facade, DTOs, identidade por ID e casos de uso US17–US21 | 5/6 |
-| `Manutencoes/tests/aplicacao/` | CRIADO/MODIFICADO | **CONCLUÍDO** | Testes isolados da Facade e doubles | 5/6 |
-| `Manutencoes/condominio/apresentacao/{dependencias.py,identidade.py,parsers.py,erros.py}` | CRIADO/MODIFICADO | **CONCLUÍDO** | Dependências HTTP, usuário demonstrativo, parsing e erros seguros | 6 |
-| `Manutencoes/condominio/apresentacao/controllers/` | CRIADO/MODIFICADO | **CONCLUÍDO** | Blueprints de manutenção, reportes, votações e página inicial | 1/6 |
-| `Manutencoes/tests/apresentacao/` | CRIADO | **CONCLUÍDO ATÉ O PASSO 6** | Contratos HTTP, PRG, CSRF, uploads, download e códigos de erro | 6 |
-| `Manutencoes/condominio/templates/base.html` | CRIADO | **BASE CONCLUÍDA; EVOLUÇÃO PENDENTE** | Layout inicial a ampliar nos Passos 7/8 | 1/7/8 |
+| `Manutencoes/condominio/aplicacao/` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 7** | Facade, DTOs, identidade persistida, relógio local e casos de uso US17–US21 | 5/6/7 |
+| `Manutencoes/tests/aplicacao/` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 7** | Testes isolados da Facade, doubles e títulos das opções de votação | 5/6/7 |
+| `Manutencoes/condominio/apresentacao/{dependencias.py,identidade.py,parsers.py,erros.py}` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 7** | Dependências HTTP, usuário persistido no layout, parsing e erros seguros | 6/7 |
+| `Manutencoes/condominio/apresentacao/controllers/` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 7** | Blueprints, PRG e recuperação dos formulários de gestão após validação | 1/6/7 |
+| `Manutencoes/tests/apresentacao/` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 7** | Contratos HTTP, formulários, layout, PRG, CSRF, uploads, download e códigos de erro | 6/7 |
+| `Manutencoes/condominio/templates/base.html` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 7** | Layout acessível, navegação por papel persistido e feedback compartilhado | 1/7/8 |
 | `Manutencoes/condominio/templates/identidade/selecionar.html` | CRIADO | **CONCLUÍDO PARA DEMONSTRAÇÃO** | Seleção do usuário fictício ativo | 6 |
-| `Manutencoes/condominio/templates/manutencoes/*.html` | CRIADO | **CONTRATO CONCLUÍDO; VIEW PENDENTE** | Contextos executáveis; formulários/listas completos no Passo 7/8 | 6/7/8 |
+| `Manutencoes/condominio/templates/manutencoes/*.html` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 7** | Cadastro, cronograma, detalhe e anexo completos; acabamento do morador compartilhado com o Passo 8 | 6/7/8 |
 | `Manutencoes/condominio/templates/reportes/*.html` | CRIADO | **CONTRATO CONCLUÍDO; VIEW PENDENTE** | Contextos executáveis; formulário completo no Passo 8 | 6/8 |
-| `Manutencoes/condominio/templates/votacoes/*.html` | CRIADO | **CONTRATO CONCLUÍDO; VIEW PENDENTE** | Contextos executáveis; criação/voto/resultado nos Passos 7/8 | 6/7/8 |
-| `Manutencoes/condominio/static/css/app.css` | CRIADO | **BASE CRIADA; EVOLUÇÃO PENDENTE** | Estilo responsivo/acessível dos Passos 7/8 | 1/7/8 |
+| `Manutencoes/condominio/templates/votacoes/*.html` | CRIADO/MODIFICADO | **CRIAÇÃO CONCLUÍDA; VOTO DO MORADOR PENDENTE** | Lista, criação e detalhe com títulos/resultados; interação de voto no Passo 8 | 6/7/8 |
+| `Manutencoes/condominio/static/css/app.css` | CRIADO/MODIFICADO | **CONCLUÍDO ATÉ O PASSO 7** | Sistema visual responsivo e acessível compartilhado com o Passo 8 | 1/7/8 |
 | `Manutencoes/README.md` | A CRIAR | **PENDENTE** | Setup, schema manual, execução e testes | 9 |
 
 O protótipo `Manutencoes/templates/agenda.html` já não existe e não há rota de agenda remanescente. O ambiente virtual continua no diretório do projeto, mas está ignorado; sua remoção física não faz parte deste passo.
