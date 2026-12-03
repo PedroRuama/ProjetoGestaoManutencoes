@@ -34,7 +34,10 @@
                 <a class="botao" href="{{ url_for('manutencoes.listar') }}">Manutenções</a>
                 <a class="botao" href="{{ url_for('votacoes.listar') }}">Votações</a>
                 {% if usuario_atual.papel == 'MORADOR' %}
+                    <a class="botao" href="{{ url_for('reportes.listar') }}">Meus reportes</a>
                     <a class="botao" href="{{ url_for('reportes.criar_formulario') }}">Novo reporte</a>
+                {% elif usuario_atual.papel in ['SINDICO', 'ADMINISTRADOR'] %}
+                    <a class="botao" href="{{ url_for('reportes.listar') }}">Reportes recebidos</a>
                 {% endif %}
             </nav>
         {% endif %}

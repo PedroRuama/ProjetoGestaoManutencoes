@@ -4,7 +4,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from condominio.dominio import ArquivoArmazenado, NaoEncontradoErro
-from condominio.infra.banco.repositorios import UsuarioRegistro
+from condominio.infra.banco.repositorios import (
+    ReporteRegistro,
+    ReporteResumoRegistro,
+    UsuarioRegistro,
+)
 
 
 class RepositorioUsuariosFake:
@@ -67,6 +71,72 @@ class RepositorioChamadosFake:
             foto.id_foto = indice
         self.itens[item.id_chamado] = item
         return item
+
+    def buscar_por_id(self, id_chamado):
+        if id_chamado not in self.itens:
+            raise NaoEncontradoErro("Reporte não encontrado.")
+        return self.itens[id_chamado]
+
+    def buscar_por_protocolo(self, protocolo):
+        for item in self.itens.values():
+            if item.protocolo == protocolo:
+                return ReporteRegistro(item, f"Morador {item.id_morador}")
+        raise NaoEncontradoErro("Reporte não encontrado.")
+
+    def listar_paginado(
+        self, *, limite, deslocamento, id_morador=None,
+        protocolo="", nome_morador="", localizacao="", status=None,
+        criado_de=None, criado_ate=None,
+    ):
+        itens = sorted(
+            self.itens.values(),
+            key=lambda item: (item.criado_em, item.id_chamado),
+            reverse=True,
+        )
+        if id_morador is not None:
+            itens = [item for item in itens if item.id_morador == id_morador]
+        if protocolo:
+            itens = [item for item in itens if protocolo in item.protocolo]
+        if nome_morador:
+            itens = [
+                item for item in itens
+                if nome_morador.lower() in f"morador {item.id_morador}".lower()
+            ]
+        if localizacao:
+            itens = [
+                item for item in itens
+                if localizacao.lower() in item.localizacao.lower()
+            ]
+        if status:
+            itens = [item for item in itens if item.status.value == status]
+        if criado_de:
+            itens = [item for item in itens if item.criado_em >= criado_de]
+        if criado_ate:
+            itens = [item for item in itens if item.criado_em < criado_ate]
+        return [
+            ReporteResumoRegistro(
+                id_chamado=item.id_chamado,
+                id_morador=item.id_morador,
+                nome_morador=f"Morador {item.id_morador}",
+                protocolo=item.protocolo,
+                localizacao=item.localizacao,
+                status=item.status,
+                criado_em=item.criado_em,
+            )
+            for item in itens[deslocamento:deslocamento + limite]
+        ]
+
+    def contar(self, **filtros):
+        return len(self.listar_paginado(
+            limite=len(self.itens) or 1, deslocamento=0, **filtros
+        ))
+
+    def buscar_foto(self, id_foto):
+        for chamado in self.itens.values():
+            for foto in chamado.fotos:
+                if foto.id_foto == id_foto:
+                    return foto
+        raise NaoEncontradoErro("Foto de reporte não encontrada.")
 
 
 class RepositorioVotacoesFake:

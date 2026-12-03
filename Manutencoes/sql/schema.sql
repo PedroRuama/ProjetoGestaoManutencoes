@@ -168,3 +168,9 @@ INSERT IGNORE INTO usuario (id, nome, papel, ativo) VALUES
     (4, 'Daniel Oliveira', 'MORADOR', TRUE),
     (5, 'Sílvia Administradora', 'SINDICO', TRUE),
     (6, 'Administrador do Sistema', 'ADMINISTRADOR', TRUE);
+
+
+ALTER TABLE foto_chamado
+    DROP CONSTRAINT chk_foto_tamanho,
+    ADD CONSTRAINT chk_foto_tamanho
+        CHECK (tamanho_bytes > 0 AND tamanho_bytes <= 10485760);

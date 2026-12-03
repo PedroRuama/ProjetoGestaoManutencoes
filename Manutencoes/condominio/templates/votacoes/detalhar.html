@@ -1,35 +1,78 @@
 {% extends "base.html" %}
 {% block titulo %}Votação #{{ votacao.id_votacao }}{% endblock %}
 {% block conteudo %}
-<nav class="migalhas" aria-label="Navegação estrutural"><a href="{{ url_for('votacoes.listar') }}">Votações</a><span
-        aria-hidden="true">/</span><span>#{{ votacao.id_votacao }}</span></nav>
+<nav class="migalhas" aria-label="Navegação estrutural">
+    <a href="{{ url_for('votacoes.listar') }}">Votações</a>
+    <span aria-hidden="true">/</span><span>#{{ votacao.id_votacao }}</span>
+</nav>
 <header class="cabecalho-pagina">
     <div>
         <p class="sobrelinha">Votação #{{ votacao.id_votacao }}</p>
-        <h1>Prioridade de manutenção</h1><span class="badge badge-{{ votacao.status.value|lower }}">{{
-            votacao.status.value }}</span>
+        <h1>Prioridade de manutenção</h1>
+        <span class="badge badge-{{ votacao.status.value|lower }}">
+            {{ votacao.status.value }}
+        </span>
     </div>
 </header>
+
 <section class="painel">
     <h2>Período</h2>
     <dl class="dados-detalhe">
-        <div>
-            <dt>Início</dt>
-            <dd>{{ votacao.data_inicio.strftime('%d/%m/%Y %H:%M') }}</dd>
-        </div>
-        <div>
-            <dt>Encerramento</dt>
-            <dd>{{ votacao.data_fim.strftime('%d/%m/%Y %H:%M') }}</dd>
-        </div>
+        <div><dt>Início</dt><dd>{{ votacao.data_inicio.strftime('%d/%m/%Y %H:%M') }}</dd></div>
+        <div><dt>Encerramento</dt><dd>{{ votacao.data_fim.strftime('%d/%m/%Y %H:%M') }}</dd></div>
     </dl>
 </section>
+
 <section class="painel">
     <h2>Opções</h2>
-    <ol class="lista-opcoes">{% for opcao in votacao.opcoes %}<li>
-            <div><strong>{{ opcao.titulo_manutencao }}</strong><span>Manutenção #{{ opcao.id_manutencao }}</span></div>
-            {% if votacao.resultado is not none %}<span>{{ votacao.resultado.get(opcao.id_opcao, 0) }} voto(s)</span>{%
-            endif %}
-        </li>{% endfor %}</ol>{% if votacao.resultado is none %}<p class="ajuda">O resultado permanece oculto até o
-        encerramento.</p>{% endif %}
+    {% if erro_voto %}
+    <div class="alerta alerta-erro" role="alert">
+        <strong>Voto não registrado.</strong> {{ erro_voto }}
+    </div>
+    {% endif %}
+    {% if votacao.status.value == 'ABERTA'
+          and usuario_atual.papel == 'MORADOR'
+          and votacao.id_opcao_votada is none %}
+        <form class="formulario" method="post"
+              action="{{ url_for('votacoes.votar', id_votacao=votacao.id_votacao) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <fieldset>
+                <legend>Escolha uma manutenção</legend>
+                <div class="lista-selecao">
+                    {% for opcao in votacao.opcoes %}
+                    <label class="opcao-selecao">
+                        <input type="radio" name="opcao_id"
+                               value="{{ opcao.id_opcao }}" required>
+                        <span><strong>{{ opcao.titulo_manutencao }}</strong>
+                            <small>Manutenção #{{ opcao.id_manutencao }} · Total atual: {{ votacao.votos_por_opcao.get(opcao.id_opcao, 0) }} voto(s)</small>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            <button class="botao" type="submit">Registrar voto</button>
+        </form>
+    {% else %}
+        <ol class="lista-opcoes">
+            {% for opcao in votacao.opcoes %}
+            <li class="{% if votacao.id_opcao_votada == opcao.id_opcao %}opcao-votada{% endif %}">
+                <div><strong>{{ opcao.titulo_manutencao }}</strong>
+                    <span>Manutenção #{{ opcao.id_manutencao }}</span></div>
+                {% if votacao.id_opcao_votada == opcao.id_opcao %}
+                    <span class="badge">Seu voto</span>
+                {% endif %}
+                <span>Total: {{ votacao.votos_por_opcao.get(opcao.id_opcao, 0) }} voto(s)</span>
+            </li>
+            {% endfor %}
+        </ol>
+    {% endif %}
+
+    {% if votacao.status.value == 'AGENDADA' %}
+        <p class="ajuda">A votação ainda não está aberta.</p>
+    {% elif votacao.status.value == 'ABERTA' and votacao.id_opcao_votada is not none %}
+        <p class="alerta alerta-sucesso" role="status">Seu voto já foi registrado.</p>
+    {% elif votacao.resultado is not none %}
+        <p class="ajuda">Resultado final consolidado.</p>
+    {% endif %}
 </section>
 {% endblock %}

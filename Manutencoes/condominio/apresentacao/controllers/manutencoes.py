@@ -137,13 +137,22 @@ def anexar_documento(id_manutencao: int):
 
 @manutencoes_bp.get("/documentos/<int:id_documento>/download")
 def baixar_documento(id_documento: int):
+    return _responder_documento(id_documento, como_anexo=True)
+
+
+@manutencoes_bp.get("/documentos/<int:id_documento>/visualizar")
+def visualizar_documento(id_documento: int):
+    return _responder_documento(id_documento, como_anexo=False)
+
+
+def _responder_documento(id_documento: int, *, como_anexo: bool):
     documento = obter_controlador().baixar_documento(
         id_documento, obter_ator_atual()
     )
     resposta = send_file(
         documento.conteudo,
         mimetype=documento.mime_type,
-        as_attachment=True,
+        as_attachment=como_anexo,
         download_name=documento.nome_original,
         max_age=0,
     )

@@ -7,3 +7,7 @@ ALTER TABLE foto_chamado
     DROP CHECK chk_foto_tamanho,
     ADD CONSTRAINT chk_foto_tamanho
         CHECK (tamanho_bytes > 0 AND tamanho_bytes <= 10485760);
+
+
+
+ 

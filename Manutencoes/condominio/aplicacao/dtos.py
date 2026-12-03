@@ -9,6 +9,7 @@ from typing import BinaryIO
 
 from condominio.dominio import (
     ArquivoEntrada,
+    StatusChamado,
     StatusManutencao,
     StatusVotacao,
     TipoDocumento,
@@ -111,6 +112,71 @@ class ChamadoCriado:
 
 
 @dataclass(frozen=True, slots=True)
+class FotoChamadoResumo:
+    id_foto: int
+    nome_original: str
+    mime_type: str
+    tamanho_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReporteResumo:
+    id_chamado: int
+    id_morador: int
+    nome_morador: str
+    protocolo: str
+    localizacao: str
+    status: StatusChamado
+    criado_em: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ReporteDetalhe:
+    id_chamado: int
+    id_morador: int
+    nome_morador: str
+    protocolo: str
+    localizacao: str
+    descricao: str
+    status: StatusChamado
+    criado_em: datetime
+    fotos: tuple[FotoChamadoResumo, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PaginaReportes:
+    itens: tuple[ReporteResumo, ...]
+    pagina: int
+    por_pagina: int
+    total_itens: int
+    total_paginas: int
+
+
+@dataclass(frozen=True, slots=True)
+class FiltroReportes:
+    protocolo: str = ""
+    nome_morador: str = ""
+    localizacao: str = ""
+    status: StatusChamado | None = None
+    data_inicio: date | None = None
+    data_fim: date | None = None
+
+    def __post_init__(self) -> None:
+        if self.data_inicio and self.data_fim and self.data_fim < self.data_inicio:
+            raise ValidacaoErro(
+                "A data final do filtro não pode ser anterior à data inicial."
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class FotoChamadoDownload:
+    nome_original: str
+    mime_type: str
+    tamanho_bytes: int
+    conteudo: BinaryIO
+
+
+@dataclass(frozen=True, slots=True)
 class OpcaoVotacaoResumo:
     id_opcao: int
     id_manutencao: int
@@ -132,7 +198,9 @@ class VotacaoDetalhe:
     data_fim: datetime
     status: StatusVotacao
     opcoes: tuple[OpcaoVotacaoResumo, ...]
+    votos_por_opcao: Mapping[int, int]
     resultado: Mapping[int, int] | None
+    id_opcao_votada: int | None
 
 
 @dataclass(frozen=True, slots=True)

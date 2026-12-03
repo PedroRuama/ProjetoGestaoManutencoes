@@ -8,11 +8,13 @@ from condominio.aplicacao import (
     CadastroManutencaoEntrada,
     ChamadoMudancaEntrada,
     ControladorCondominio,
+    FiltroReportes,
     VotacaoPrioridadeEntrada,
 )
 from condominio.dominio import (
     ArquivoEntrada,
     ConflitoErro,
+    NaoEncontradoErro,
     PermissaoErro,
     PoliticaUpload,
     TipoDocumento,
@@ -37,6 +39,7 @@ class ControladorCondominioTest(unittest.TestCase):
             UsuarioRegistro(1, "Morador", "MORADOR", True),
             UsuarioRegistro(2, "Síndica", "SINDICO", True),
             UsuarioRegistro(3, "Inativo", "MORADOR", False),
+            UsuarioRegistro(4, "Outro morador", "MORADOR", True),
         ])
         self.uow = UnidadeTrabalhoFake(usuarios)
         self.documentos = ArmazenamentoFake(".pdf", "application/pdf")
@@ -123,6 +126,70 @@ class ControladorCondominioTest(unittest.TestCase):
             self.controlador.abrir_chamado_mudanca(entrada, Ator(1))
         self.assertEqual(self.fotos.removidos, [self.fotos.salvos[0].nome_armazenado])
 
+    def test_reporte_pode_ser_consultado_pelo_autor_e_gestao(self):
+        criado = self.controlador.abrir_chamado_mudanca(
+            ChamadoMudancaEntrada(
+                "Garagem",
+                "Há infiltração extensa na parede.",
+                (self.arquivo(),),
+            ),
+            Ator(1),
+        )
+
+        pagina_autor = self.controlador.listar_reportes(Ator(1))
+        self.assertEqual(len(pagina_autor.itens), 1)
+        self.assertEqual(pagina_autor.itens[0].protocolo, criado.protocolo)
+        self.assertEqual(self.controlador.listar_reportes(Ator(4)).itens, ())
+        self.assertEqual(len(self.controlador.listar_reportes(Ator(2)).itens), 1)
+
+        detalhe = self.controlador.detalhar_reporte(criado.protocolo, Ator(1))
+        self.assertEqual(detalhe.localizacao, "Garagem")
+        self.assertEqual(detalhe.nome_morador, "Morador 1")
+        self.assertEqual(detalhe.criado_em.hour, 9)
+        self.assertEqual(len(detalhe.fotos), 1)
+        with self.assertRaises(PermissaoErro):
+            self.controlador.detalhar_reporte(criado.protocolo, Ator(4))
+
+        foto = self.controlador.baixar_foto_reporte(
+            detalhe.fotos[0].id_foto, Ator(2)
+        )
+        self.assertEqual(foto.conteudo.read(), b"conteudo")
+        with self.assertRaises(PermissaoErro):
+            self.controlador.baixar_foto_reporte(
+                detalhe.fotos[0].id_foto, Ator(4)
+            )
+
+    def test_listagem_de_reportes_eh_paginada(self):
+        for indice in range(11):
+            self.controlador.abrir_chamado_mudanca(
+                ChamadoMudancaEntrada(
+                    f"Bloco {indice}",
+                    "Há infiltração extensa na parede.",
+                    (self.arquivo(f"foto-{indice}.png"),),
+                ),
+                Ator(1),
+            )
+        primeira = self.controlador.listar_reportes(Ator(1), pagina=1)
+        segunda = self.controlador.listar_reportes(Ator(1), pagina=2)
+        self.assertEqual(len(primeira.itens), 10)
+        self.assertEqual(len(segunda.itens), 1)
+        self.assertEqual(primeira.total_paginas, 2)
+        with self.assertRaises(ValidacaoErro):
+            self.controlador.listar_reportes(Ator(1), pagina=0)
+        with self.assertRaises(NaoEncontradoErro) as contexto:
+            self.controlador.listar_reportes(Ator(1), pagina=3)
+        self.assertEqual(str(contexto.exception), "Página de reportes não encontrada.")
+
+        filtrada = self.controlador.listar_reportes(
+            Ator(2),
+            filtros=FiltroReportes(
+                protocolo=primeira.itens[0].protocolo,
+                nome_morador="Morador 1",
+                localizacao="Bloco",
+            ),
+        )
+        self.assertEqual(len(filtrada.itens), 1)
+
     def test_votacao_voto_unico_e_resultado_somente_encerrado(self):
         primeira = self.cadastrar()
         segunda = self.cadastrar()
@@ -139,7 +206,17 @@ class ControladorCondominioTest(unittest.TestCase):
         )
         consultado = self.controlador.detalhar_votacao(detalhe.id_votacao, Ator(1))
         self.assertEqual(consultado.opcoes[0].titulo_manutencao, "Elevador")
+        self.assertIsNone(consultado.id_opcao_votada)
         self.controlador.registrar_voto(detalhe.id_votacao, detalhe.opcoes[0].id_opcao, Ator(1))
+        consultado_apos_voto = self.controlador.detalhar_votacao(detalhe.id_votacao, Ator(1))
+        self.assertEqual(consultado_apos_voto.id_opcao_votada, detalhe.opcoes[0].id_opcao)
+        self.assertEqual(
+            consultado_apos_voto.votos_por_opcao,
+            {detalhe.opcoes[0].id_opcao: 1, detalhe.opcoes[1].id_opcao: 0},
+        )
+        self.assertIsNone(consultado_apos_voto.resultado)
+        consultado_outro_ator = self.controlador.detalhar_votacao(detalhe.id_votacao, Ator(2))
+        self.assertIsNone(consultado_outro_ator.id_opcao_votada)
         with self.assertRaises(ConflitoErro):
             self.controlador.registrar_voto(detalhe.id_votacao, detalhe.opcoes[1].id_opcao, Ator(1))
         with self.assertRaises(ConflitoErro):
@@ -160,6 +237,14 @@ class ControladorCondominioTest(unittest.TestCase):
         with self.assertRaises(ValidacaoErro):
             self.controlador.abrir_chamado_mudanca(
                 ChamadoMudancaEntrada("A", "descrição suficientemente longa", ()), Ator(1)
+            )
+        with self.assertRaises(ValidacaoErro):
+            self.controlador.abrir_chamado_mudanca(
+                ChamadoMudancaEntrada(
+                    "A", "descrição suficientemente longa",
+                    tuple(self.arquivo() for _ in range(6)),
+                ),
+                Ator(1),
             )
         controlador = ControladorCondominio(
             lambda: self.uow, self.controlador._armazenamentos,
