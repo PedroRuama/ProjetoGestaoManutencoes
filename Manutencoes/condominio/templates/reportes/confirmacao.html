@@ -5,9 +5,10 @@
     <p class="sobrelinha">Reporte recebido</p>
     <h1 id="titulo-confirmacao">Reporte enviado com sucesso</h1>
     <p>Guarde o protocolo para identificar este envio:</p>
-    <p class="protocolo"><strong>{{ protocolo }}</strong></p>
+    <p class="protocolo"><strong>{{ reporte.protocolo }}</strong></p>
     <div class="acoes-formulario">
         <a class="botao botao-secundario" href="{{ url_for('principal.inicio') }}">Voltar ao início</a>
+        <a class="botao botao-secundario" href="{{ url_for('reportes.detalhar', protocolo=reporte.protocolo) }}">Ver detalhes</a>
         <a class="botao" href="{{ url_for('reportes.criar_formulario') }}">Enviar outro reporte</a>
     </div>
 </section>

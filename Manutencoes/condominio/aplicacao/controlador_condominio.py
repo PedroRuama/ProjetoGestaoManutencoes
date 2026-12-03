@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -17,9 +17,15 @@ from condominio.aplicacao.dtos import (
     ChamadoMudancaEntrada,
     DocumentoDownload,
     DocumentoResumo,
+    FotoChamadoDownload,
+    FotoChamadoResumo,
+    FiltroReportes,
     ManutencaoDetalhe,
     ManutencaoResumo,
     OpcaoVotacaoResumo,
+    PaginaReportes,
+    ReporteDetalhe,
+    ReporteResumo,
     VotacaoDetalhe,
     VotacaoPrioridadeEntrada,
     VotacaoResumo,
@@ -43,6 +49,7 @@ from condominio.infra.armazenamento import Armazenamentos
 
 PAPEIS_GESTAO = frozenset({"SINDICO", "ADMINISTRADOR"})
 PAPEL_MORADOR = frozenset({"MORADOR"})
+REPORTES_POR_PAGINA = 10
 
 
 def agora_utc() -> datetime:
@@ -243,6 +250,108 @@ class ControladorCondominio:
             protocolo=chamado.protocolo,
         )
 
+    def listar_reportes(
+        self,
+        ator: Ator,
+        *,
+        pagina: int = 1,
+        filtros: FiltroReportes | None = None,
+    ) -> PaginaReportes:
+        if not isinstance(pagina, int) or isinstance(pagina, bool) or pagina <= 0:
+            raise ValidacaoErro("A página deve ser um inteiro positivo.")
+        filtros = filtros or FiltroReportes()
+        criado_de = (
+            datetime.combine(
+                filtros.data_inicio, time.min, tzinfo=self._timezone
+            )
+            if filtros.data_inicio
+            else None
+        )
+        criado_ate = (
+            datetime.combine(
+                filtros.data_fim + timedelta(days=1),
+                time.min,
+                tzinfo=self._timezone,
+            )
+            if filtros.data_fim
+            else None
+        )
+        parametros_filtro = {
+            "protocolo": filtros.protocolo.strip(),
+            "nome_morador": filtros.nome_morador.strip(),
+            "localizacao": filtros.localizacao.strip(),
+            "status": filtros.status.value if filtros.status else None,
+            "criado_de": criado_de,
+            "criado_ate": criado_ate,
+        }
+        with self._fabrica_uow() as uow:
+            usuario = self._obter_usuario_autorizado(uow, ator)
+            id_morador = (
+                usuario.id_usuario if usuario.papel == "MORADOR" else None
+            )
+            if usuario.papel not in PAPEIS_GESTAO | PAPEL_MORADOR:
+                raise PermissaoErro("O usuário não pode consultar reportes.")
+            total = uow.chamados.contar(
+                id_morador=id_morador, **parametros_filtro
+            )
+            total_paginas = max(
+                1,
+                (total + REPORTES_POR_PAGINA - 1) // REPORTES_POR_PAGINA,
+            )
+            if pagina > total_paginas:
+                raise NaoEncontradoErro("Página de reportes não encontrada.")
+            itens = uow.chamados.listar_paginado(
+                limite=REPORTES_POR_PAGINA,
+                deslocamento=(pagina - 1) * REPORTES_POR_PAGINA,
+                id_morador=id_morador,
+                **parametros_filtro,
+            )
+        return PaginaReportes(
+            itens=tuple(
+                ReporteResumo(
+                    id_chamado=item.id_chamado,
+                    id_morador=item.id_morador,
+                    nome_morador=item.nome_morador,
+                    protocolo=item.protocolo,
+                    localizacao=item.localizacao,
+                    status=item.status,
+                    criado_em=item.criado_em.astimezone(self._timezone),
+                )
+                for item in itens
+            ),
+            pagina=pagina,
+            por_pagina=REPORTES_POR_PAGINA,
+            total_itens=total,
+            total_paginas=total_paginas,
+        )
+
+    def detalhar_reporte(self, protocolo: str, ator: Ator) -> ReporteDetalhe:
+        with self._fabrica_uow() as uow:
+            usuario = self._obter_usuario_autorizado(uow, ator)
+            registro = uow.chamados.buscar_por_protocolo(protocolo)
+            self._autorizar_reporte(usuario, registro.chamado)
+        return self._reporte_detalhe(
+            registro.chamado, registro.nome_morador
+        )
+
+    def baixar_foto_reporte(
+        self, id_foto: int, ator: Ator
+    ) -> FotoChamadoDownload:
+        with self._fabrica_uow() as uow:
+            usuario = self._obter_usuario_autorizado(uow, ator)
+            foto = uow.chamados.buscar_foto(id_foto)
+            chamado = uow.chamados.buscar_por_id(
+                self._id_persistido(foto.id_chamado, "chamado da foto")
+            )
+            self._autorizar_reporte(usuario, chamado)
+            conteudo = self._armazenamentos.fotos.abrir(foto.nome_armazenado)
+        return FotoChamadoDownload(
+            nome_original=foto.nome_original,
+            mime_type=foto.mime_type,
+            tamanho_bytes=foto.tamanho_bytes,
+            conteudo=conteudo,
+        )
+
     def levantar_votacao_prioridade(
         self, entrada: VotacaoPrioridadeEntrada, ator: Ator
     ) -> VotacaoDetalhe:
@@ -372,6 +481,17 @@ class ControladorCondominio:
                 self._logger.exception("Falha ao compensar arquivo privado %s", nome)
 
     @staticmethod
+    def _autorizar_reporte(usuario: Any, chamado: Chamado) -> None:
+        if (
+            usuario.papel not in PAPEIS_GESTAO
+            and not (
+                usuario.papel == "MORADOR"
+                and chamado.id_morador == usuario.id_usuario
+            )
+        ):
+            raise PermissaoErro("O usuário não pode acessar este reporte.")
+
+    @staticmethod
     def _id_persistido(valor: int | None, entidade: str) -> int:
         if valor is None:
             raise RuntimeError(f"O repository não atribuiu o ID do {entidade}.")
@@ -402,6 +522,29 @@ class ControladorCondominio:
             prazo_estimado=manutencao.prazo_estimado,
         )
 
+    def _reporte_detalhe(
+        self, chamado: Chamado, nome_morador: str
+    ) -> ReporteDetalhe:
+        return ReporteDetalhe(
+            id_chamado=self._id_persistido(chamado.id_chamado, "reporte"),
+            id_morador=chamado.id_morador,
+            nome_morador=nome_morador,
+            protocolo=chamado.protocolo,
+            localizacao=chamado.localizacao,
+            descricao=chamado.descricao,
+            status=chamado.status,
+            criado_em=chamado.criado_em.astimezone(self._timezone),
+            fotos=tuple(
+                FotoChamadoResumo(
+                    id_foto=self._id_persistido(foto.id_foto, "foto"),
+                    nome_original=foto.nome_original,
+                    mime_type=foto.mime_type,
+                    tamanho_bytes=foto.tamanho_bytes,
+                )
+                for foto in chamado.fotos
+            ),
+        )
+
     @classmethod
     def _manutencao_detalhe(
         cls, manutencao: Manutencao, documentos: Iterable[Documento]
@@ -429,8 +572,9 @@ class ControladorCondominio:
         id_opcao_votada: int | None = None,
     ) -> VotacaoDetalhe:
         status = votacao.status(agora)
+        votos_por_opcao = MappingProxyType(dict(votacao.contar_votos()))
         resultado = (
-            MappingProxyType(dict(votacao.computar_resultado(agora)))
+            votos_por_opcao
             if status is StatusVotacao.ENCERRADA
             else None
         )
@@ -447,6 +591,7 @@ class ControladorCondominio:
                 )
                 for item in votacao.opcoes
             ),
+            votos_por_opcao=votos_por_opcao,
             resultado=resultado,
             id_opcao_votada=id_opcao_votada,
         )

@@ -9,6 +9,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     session,
     url_for,
 )
@@ -17,11 +18,61 @@ from condominio.aplicacao import ChamadoMudancaEntrada
 from condominio.dominio import NaoEncontradoErro, ValidacaoErro
 from condominio.apresentacao.dependencias import obter_controlador
 from condominio.apresentacao.identidade import obter_ator_atual
-from condominio.apresentacao.parsers import arquivo_formulario, texto_formulario
+from condominio.apresentacao.parsers import (
+    arquivo_formulario,
+    texto_formulario,
+)
 
 
 reportes_bp = Blueprint("reportes", __name__)
 CHAVE_CONFIRMACAO = "confirmacao_reporte"
+
+
+@reportes_bp.get("/reportes")
+def listar() -> str:
+    pagina = request.args.get("pagina", default=1, type=int)
+    if pagina is None:
+        raise ValidacaoErro("Página deve ser um número inteiro.")
+    reportes = obter_controlador().listar_reportes(
+        obter_ator_atual(), pagina=pagina
+    )
+    return render_template(
+        "reportes/listar.html",
+        reportes=reportes,
+    )
+
+
+@reportes_bp.get("/reportes/<protocolo>")
+def detalhar(protocolo: str) -> str:
+    reporte = obter_controlador().detalhar_reporte(
+        protocolo, obter_ator_atual()
+    )
+    return render_template("reportes/detalhar.html", reporte=reporte)
+
+
+@reportes_bp.get("/reportes/fotos/<int:id_foto>/download")
+def baixar_foto(id_foto: int):
+    return _responder_foto(id_foto, como_anexo=True)
+
+
+@reportes_bp.get("/reportes/fotos/<int:id_foto>/visualizar")
+def visualizar_foto(id_foto: int):
+    return _responder_foto(id_foto, como_anexo=False)
+
+
+def _responder_foto(id_foto: int, *, como_anexo: bool):
+    foto = obter_controlador().baixar_foto_reporte(
+        id_foto, obter_ator_atual()
+    )
+    resposta = send_file(
+        foto.conteudo,
+        mimetype=foto.mime_type,
+        as_attachment=como_anexo,
+        download_name=foto.nome_original,
+        max_age=0,
+    )
+    resposta.call_on_close(foto.conteudo.close)
+    return resposta
 
 
 def _contexto_reporte(
@@ -84,4 +135,5 @@ def confirmar(protocolo: str) -> str:
         or confirmacao.get("id_morador") != ator.id_usuario
     ):
         raise NaoEncontradoErro("Confirmação de reporte não encontrada.")
-    return render_template("reportes/confirmacao.html", protocolo=protocolo)
+    reporte = obter_controlador().detalhar_reporte(protocolo, ator)
+    return render_template("reportes/confirmacao.html", reporte=reporte)

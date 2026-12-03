@@ -30,12 +30,27 @@
         <ul class="lista-documentos">
             {% for documento in manutencao.documentos %}
                 <li>
+                    {% if documento.mime_type.startswith('image/') %}
+                    <div class="foto-reporte">
+                        <a href="{{ url_for('manutencoes.visualizar_documento', id_documento=documento.id_documento) }}" target="_blank" rel="noopener">
+                            <img src="{{ url_for('manutencoes.visualizar_documento', id_documento=documento.id_documento) }}" alt="Documento: {{ documento.nome_original }}" loading="lazy">
+                        </a>
+                        <div>
+                            <strong>{{ documento.nome_original }}</strong>
+                            <span>{{ 'Orçamento' if documento.tipo_documento.value == 'ORCAMENTO' else 'Nota fiscal' }} · {{ (documento.tamanho_bytes / 1048576)|round(2) }} MiB</span>
+                        </div>
+                    </div>
+                    {% else %}
                     <div>
                         <strong>{{ documento.nome_original }}</strong>
                         <span>{{ 'Orçamento' if documento.tipo_documento.value == 'ORCAMENTO' else 'Nota fiscal' }} · {{ (documento.tamanho_bytes / 1048576)|round(2) }} MiB</span>
                     </div>
+                    {% endif %}
                     <div class="acoes-inline">
                         <span class="badge">{{ 'Público' if documento.publico else 'Interno' }}</span>
+                        {% if documento.mime_type.startswith('image/') %}
+                        <a class="botao botao-secundario" href="{{ url_for('manutencoes.visualizar_documento', id_documento=documento.id_documento) }}" target="_blank" rel="noopener">Visualizar</a>
+                        {% endif %}
                         <a class="botao botao-secundario" href="{{ url_for('manutencoes.baixar_documento', id_documento=documento.id_documento) }}">Baixar</a>
                     </div>
                 </li>

@@ -8,12 +8,20 @@ from condominio import create_app
 from condominio.aplicacao import (
     ChamadoCriado,
     DocumentoDownload,
+    DocumentoResumo,
+    FotoChamadoDownload,
+    FotoChamadoResumo,
+    PaginaReportes,
+    ReporteDetalhe,
+    ReporteResumo,
     UsuarioDemonstrativo,
 )
 from condominio.dominio import (
     PermissaoErro,
+    StatusChamado,
     StatusManutencao,
     StatusVotacao,
+    TipoDocumento,
     ValidacaoErro,
 )
 
@@ -25,6 +33,12 @@ class ControladorHTTPFake:
         self.id_opcao_votada = None
         self.votacao_encerrada = False
         self.erro_voto = None
+        self.erro_download = None
+        self.documento_mime_type = "application/pdf"
+        self.documento_nome = "laudo.pdf"
+        self.documento_conteudo = b"%PDF-ok"
+        self.manutencoes_em_curso = ()
+        self.documentos_detalhe = ()
 
     def _registrar(self, nome, *args):
         self.chamadas.append((nome, args))
@@ -35,6 +49,7 @@ class ControladorHTTPFake:
         self._registrar("listar_usuarios_demonstrativos")
         return (
             UsuarioDemonstrativo(1, "Moradora", "MORADOR"),
+            UsuarioDemonstrativo(2, "Outro morador", "MORADOR"),
             UsuarioDemonstrativo(5, "Síndica", "SINDICO"),
         )
 
@@ -54,10 +69,12 @@ class ControladorHTTPFake:
 
     def validar_acesso_morador(self, ator):
         self._registrar("validar_acesso_morador", ator)
+        if ator.id_usuario == 5:
+            raise PermissaoErro("Operação restrita a moradores.")
 
     def listar_manutencoes_em_curso(self, ator):
         self._registrar("listar_manutencoes_em_curso", ator)
-        return ()
+        return self.manutencoes_em_curso
 
     def listar_manutencoes_para_votacao(self, ator):
         self._registrar("listar_manutencoes_para_votacao", ator)
@@ -73,7 +90,7 @@ class ControladorHTTPFake:
             descricao="Revisão do elevador",
             status=StatusManutencao.AGENDADA,
             prazo_estimado=date(2026, 12, 12),
-            documentos=(),
+            documentos=self.documentos_detalhe,
         )
 
     def cadastrar_manutencao(self, entrada, ator):
@@ -86,13 +103,64 @@ class ControladorHTTPFake:
 
     def baixar_documento(self, id_documento, ator):
         self._registrar("baixar_documento", id_documento, ator)
+        if self.erro_download is not None:
+            raise self.erro_download
         return DocumentoDownload(
-            "laudo.pdf", "application/pdf", 8, BytesIO(b"%PDF-ok")
+            self.documento_nome,
+            self.documento_mime_type,
+            8,
+            BytesIO(self.documento_conteudo),
         )
 
     def abrir_chamado_mudanca(self, entrada, ator):
         self._registrar("abrir_chamado_mudanca", entrada, ator)
+        if len(entrada.descricao.strip()) < 20:
+            raise ValidacaoErro(
+                "A descrição deve possuir ao menos 20 caracteres."
+            )
+        if not entrada.fotos:
+            raise ValidacaoErro("Informe entre uma e 5 fotos.")
         return ChamadoCriado(3, "REP-TESTE")
+
+    def listar_reportes(self, ator, *, pagina=1, filtros=None):
+        self._registrar("listar_reportes", ator, pagina, filtros)
+        item = ReporteResumo(
+            3, 1, "Moradora", "REP-TESTE", "Garagem", StatusChamado.ABERTO,
+            datetime.fromisoformat("2026-12-01T12:00:00-03:00"),
+        )
+        corresponde = not filtros or (
+            (not filtros.protocolo or filtros.protocolo in item.protocolo)
+            and (
+                not filtros.nome_morador
+                or filtros.nome_morador.lower() in item.nome_morador.lower()
+            )
+            and (
+                not filtros.localizacao
+                or filtros.localizacao.lower() in item.localizacao.lower()
+            )
+            and (not filtros.status or filtros.status is item.status)
+        )
+        itens = (item,) if ator.id_usuario in {1, 5} and corresponde else ()
+        return PaginaReportes(itens, pagina, 10, len(itens), 1)
+
+    def detalhar_reporte(self, protocolo, ator):
+        self._registrar("detalhar_reporte", protocolo, ator)
+        if ator.id_usuario not in {1, 5}:
+            raise PermissaoErro("O usuário não pode acessar este reporte.")
+        return ReporteDetalhe(
+            3, 1, "Moradora", protocolo, "Garagem",
+            "Infiltração extensa na parede.", StatusChamado.ABERTO,
+            datetime.fromisoformat("2026-12-01T12:00:00-03:00"),
+            (FotoChamadoResumo(4, "foto.png", "image/png", 8),),
+        )
+
+    def baixar_foto_reporte(self, id_foto, ator):
+        self._registrar("baixar_foto_reporte", id_foto, ator)
+        if ator.id_usuario not in {1, 5}:
+            raise PermissaoErro("O usuário não pode acessar este reporte.")
+        return FotoChamadoDownload(
+            "foto.png", "image/png", 8, BytesIO(b"\x89PNG\r\n\x1a\n")
+        )
 
     def listar_votacoes(self, ator):
         self._registrar("listar_votacoes", ator)
@@ -116,6 +184,7 @@ class ControladorHTTPFake:
                 id_manutencao=7,
                 titulo_manutencao="Elevador",
             ),),
+            votos_por_opcao={3: 0 if not self.votacao_encerrada else 1},
             resultado=resultado,
             id_opcao_votada=self.id_opcao_votada,
         )
@@ -150,7 +219,7 @@ class RotasTest(unittest.TestCase):
             sessao["usuario_id"] = id_usuario
 
     def test_rotas_protegidas_exigem_identidade(self):
-        for caminho in ("/manutencoes", "/reportes/novo", "/votacoes"):
+        for caminho in ("/manutencoes", "/reportes", "/reportes/novo", "/votacoes"):
             with self.subTest(caminho=caminho):
                 self.assertEqual(self.cliente.get(caminho).status_code, 401)
 
@@ -174,10 +243,13 @@ class RotasTest(unittest.TestCase):
         self.assertIn(b'class="navegacao-principal"', resposta.data)
         self.assertIn(b'href="/manutencoes"', resposta.data)
         self.assertIn(b'href="/votacoes"', resposta.data)
+        self.assertIn(b'href="/reportes"', resposta.data)
+        self.assertIn("Reportes recebidos".encode(), resposta.data)
         self.assertNotIn(b'href="/reportes/novo"', resposta.data)
 
         self.identificar(1)
         resposta = self.cliente.get("/")
+        self.assertIn("Meus reportes".encode(), resposta.data)
         self.assertIn(b'href="/reportes/novo"', resposta.data)
         self.assertIn("Navegação da sessão".encode(), resposta.data)
 
@@ -185,6 +257,7 @@ class RotasTest(unittest.TestCase):
         self.identificar()
         for caminho in (
             "/manutencoes", "/manutencoes/4", "/reportes/novo",
+            "/reportes", "/reportes/REP-TESTE",
             "/votacoes", "/votacoes/2",
         ):
             with self.subTest(caminho=caminho):
@@ -233,6 +306,56 @@ class RotasTest(unittest.TestCase):
         self.assertIn(b'enctype="multipart/form-data"', detalhe.data)
         self.assertIn(b'application/pdf,image/jpeg,image/png', detalhe.data)
 
+    def test_morador_visualiza_manutencao_e_apenas_documento_publico(self):
+        self.identificar(1)
+        self.controlador.manutencoes_em_curso = (
+            SimpleNamespace(
+                id_manutencao=7,
+                titulo="Elevador",
+                status=StatusManutencao.AGENDADA,
+                data_prevista=date(2026, 12, 10),
+                prazo_estimado=date(2026, 12, 12),
+            ),
+        )
+        lista = self.cliente.get("/manutencoes")
+        self.assertIn(b"Elevador", lista.data)
+        self.assertIn(b"AGENDADA", lista.data)
+        self.assertIn(b"12/12/2026", lista.data)
+        self.assertNotIn(b"Nova manuten", lista.data)
+
+        self.controlador.documentos_detalhe = (
+            DocumentoResumo(
+                8, TipoDocumento.ORCAMENTO, "publico.pdf",
+                "application/pdf", 8, True,
+            ),
+            DocumentoResumo(
+                9, TipoDocumento.NOTA_FISCAL, "nota.png",
+                "image/png", 8, True,
+            ),
+        )
+        detalhe = self.cliente.get("/manutencoes/7")
+        self.assertIn(b"publico.pdf", detalhe.data)
+        self.assertIn(b"nota.png", detalhe.data)
+        self.assertIn(b"/documentos/9/visualizar", detalhe.data)
+        self.assertNotIn(b"Anexar documento", detalhe.data)
+
+        self.controlador.documento_nome = "publico.png"
+        self.controlador.documento_mime_type = "image/png"
+        self.controlador.documento_conteudo = b"\x89PNG\r\n\x1a\n"
+        visualizacao = self.cliente.get("/documentos/8/visualizar")
+        self.assertEqual(visualizacao.status_code, 200)
+        self.assertEqual(visualizacao.mimetype, "image/png")
+        self.assertTrue(
+            visualizacao.headers["Content-Disposition"].startswith("inline")
+        )
+
+        self.controlador.erro_download = PermissaoErro(
+            "O usuário não pode acessar este documento."
+        )
+        self.assertEqual(
+            self.cliente.get("/documentos/99/download").status_code, 403
+        )
+
     def test_anexo_multipart_e_download_autorizado(self):
         self.identificar(5)
         resposta = self.cliente.post(
@@ -278,6 +401,67 @@ class RotasTest(unittest.TestCase):
         self.assertEqual(
             self.cliente.get("/reportes/REP-OUTRO/confirmacao").status_code, 404
         )
+        self.assertIn(b"Ver detalhes", self.cliente.get(resposta.location).data)
+
+        self.identificar(2)
+        self.assertEqual(self.cliente.get(resposta.location).status_code, 404)
+
+    def test_morador_e_gestao_consultam_reporte_e_foto(self):
+        for id_usuario in (1, 5):
+            with self.subTest(id_usuario=id_usuario):
+                self.identificar(id_usuario)
+                lista = self.cliente.get("/reportes")
+                self.assertEqual(lista.status_code, 200)
+                self.assertIn(b"REP-TESTE", lista.data)
+                detalhe = self.cliente.get("/reportes/REP-TESTE")
+                self.assertIn("Infiltração extensa".encode(), detalhe.data)
+                foto = self.cliente.get("/reportes/fotos/4/download")
+                self.assertEqual(foto.status_code, 200)
+                self.assertEqual(foto.mimetype, "image/png")
+                visualizacao = self.cliente.get(
+                    "/reportes/fotos/4/visualizar"
+                )
+                self.assertEqual(visualizacao.status_code, 200)
+                self.assertTrue(
+                    visualizacao.headers["Content-Disposition"].startswith("inline")
+                )
+
+        self.identificar(2)
+        self.assertEqual(
+            self.cliente.get("/reportes/REP-TESTE").status_code, 403
+        )
+        self.assertEqual(
+            self.cliente.get("/reportes/fotos/4/download").status_code, 403
+        )
+        self.assertEqual(
+            self.cliente.get("/reportes/fotos/4/visualizar").status_code, 403
+        )
+
+    def test_gestao_visualiza_total_e_nome_sem_filtros(self):
+        self.identificar(5)
+        resposta = self.cliente.get("/reportes")
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn(b"1</strong> reporte(s) encontrado(s)", resposta.data)
+        self.assertIn(b"Moradora", resposta.data)
+        self.assertNotIn(b"Filtrar reportes", resposta.data)
+        self.assertNotIn(b"Aplicar filtros", resposta.data)
+
+    def test_reporte_invalido_preserva_textos_e_exige_novas_fotos(self):
+        self.identificar(1)
+        resposta = self.cliente.post(
+            "/reportes",
+            data={"localizacao": "Garagem", "descricao": "curta"},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn(b'value="Garagem"', resposta.data)
+        self.assertIn(b">curta</textarea>", resposta.data)
+        self.assertNotIn(b'value="foto.png"', resposta.data)
+
+    def test_gestor_recebe_403_ao_postar_reporte_invalido(self):
+        self.identificar(5)
+        resposta = self.cliente.post("/reportes", data={})
+        self.assertEqual(resposta.status_code, 403)
 
     def test_votacao_converte_ids_datetime_e_voto_aplica_prg(self):
         self.identificar(5)
@@ -336,12 +520,15 @@ class RotasTest(unittest.TestCase):
             )
             self.assertEqual(resposta.status_code, 400)
 
-    def test_morador_abre_formulario_reporte_e_envia_com_protocolo(self):
+    def test_morador_abre_formulario_reporte_com_formatos_e_limites(self):
         self.identificar(1)
         get_resp = self.cliente.get("/reportes/novo")
         self.assertEqual(get_resp.status_code, 200)
         self.assertIn(b'enctype="multipart/form-data"', get_resp.data)
         self.assertIn(b'name="fotos[]"', get_resp.data)
+        self.assertIn(b"image/webp", get_resp.data)
+        self.assertIn(b"1 a 5 fotos", get_resp.data)
+        self.assertIn(b"10 MiB", get_resp.data)
 
     def test_gestor_nao_acessa_reporte(self):
         self.identificar(5)
@@ -355,7 +542,7 @@ class RotasTest(unittest.TestCase):
         resposta = self.cliente.get("/votacoes/2")
         self.assertIn(b'name="opcao_id"', resposta.data)
         self.assertIn(b"Registrar voto", resposta.data)
-        self.assertNotIn(b"voto(s)", resposta.data)
+        self.assertIn(b"0 voto(s)", resposta.data)
 
     def test_morador_que_ja_votou_nao_ve_novo_formulario(self):
         self.identificar(1)
@@ -363,6 +550,12 @@ class RotasTest(unittest.TestCase):
         resposta = self.cliente.get("/votacoes/2")
         self.assertNotIn(b'name="opcao_id"', resposta.data)
         self.assertIn(b"Seu voto", resposta.data)
+
+    def test_sindico_ve_total_de_votos_por_opcao_enquanto_aberta(self):
+        self.identificar(5)
+        resposta = self.cliente.get("/votacoes/2")
+        self.assertIn(b"Total: 0 voto(s)", resposta.data)
+        self.assertNotIn(b"Registrar voto", resposta.data)
 
     def test_votacao_encerrada_mostra_resultado_aos_dois_papeis(self):
         self.controlador.votacao_encerrada = True

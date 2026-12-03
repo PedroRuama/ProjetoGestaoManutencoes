@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Reporte {{ reporte.protocolo }}{% endblock %}
+{% block conteudo %}
+<nav class="migalhas" aria-label="Navegação estrutural">
+    <a href="{{ url_for('reportes.listar') }}">Reportes</a>
+    <span aria-hidden="true">/</span><span>{{ reporte.protocolo }}</span>
+</nav>
+<header class="cabecalho-pagina">
+    <div>
+        <p class="sobrelinha">Reporte #{{ reporte.id_chamado }}</p>
+        <h1>{{ reporte.localizacao }}</h1>
+        <span class="badge">{{ reporte.status.value }}</span>
+    </div>
+</header>
+<section class="painel">
+    <h2>Dados do reporte</h2>
+    <dl class="dados-detalhe">
+        <div><dt>Protocolo</dt><dd class="quebra-texto">{{ reporte.protocolo }}</dd></div>
+        <div><dt>Enviado em</dt><dd>{{ reporte.criado_em.strftime('%d/%m/%Y %H:%M') }}</dd></div>
+        {% if usuario_atual.papel in ['SINDICO', 'ADMINISTRADOR'] %}
+        <div><dt>Morador</dt><dd>{{ reporte.nome_morador }} · #{{ reporte.id_morador }}</dd></div>
+        {% endif %}
+        <div class="linha-completa"><dt>Descrição</dt><dd>{{ reporte.descricao }}</dd></div>
+    </dl>
+</section>
+<section class="painel">
+    <div class="titulo-secao"><h2>Fotos</h2><span>{{ reporte.fotos|length }} arquivo(s)</span></div>
+    <ul class="lista-documentos">
+        {% for foto in reporte.fotos %}
+        <li>
+            <div class="foto-reporte">
+                <img src="{{ url_for('reportes.visualizar_foto', id_foto=foto.id_foto) }}" alt="Foto anexada ao reporte: {{ foto.nome_original }}" loading="lazy">
+                <div><strong>{{ foto.nome_original }}</strong><span>{{ foto.mime_type }} · {{ (foto.tamanho_bytes / 1048576)|round(2) }} MiB</span></div>
+            </div>
+            <a class="botao botao-secundario" href="{{ url_for('reportes.baixar_foto', id_foto=foto.id_foto) }}">Baixar</a>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endblock %}

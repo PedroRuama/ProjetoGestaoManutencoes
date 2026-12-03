@@ -44,7 +44,7 @@
                         <input type="radio" name="opcao_id"
                                value="{{ opcao.id_opcao }}" required>
                         <span><strong>{{ opcao.titulo_manutencao }}</strong>
-                            <small>Manutenção #{{ opcao.id_manutencao }}</small>
+                            <small>Manutenção #{{ opcao.id_manutencao }} · Total atual: {{ votacao.votos_por_opcao.get(opcao.id_opcao, 0) }} voto(s)</small>
                         </span>
                     </label>
                     {% endfor %}
@@ -61,9 +61,7 @@
                 {% if votacao.id_opcao_votada == opcao.id_opcao %}
                     <span class="badge">Seu voto</span>
                 {% endif %}
-                {% if votacao.resultado is not none %}
-                    <span>{{ votacao.resultado.get(opcao.id_opcao, 0) }} voto(s)</span>
-                {% endif %}
+                <span>Total: {{ votacao.votos_por_opcao.get(opcao.id_opcao, 0) }} voto(s)</span>
             </li>
             {% endfor %}
         </ol>

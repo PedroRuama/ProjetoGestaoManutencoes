@@ -58,6 +58,25 @@ class UsuarioRegistro:
     ativo: bool
 
 
+@dataclass(frozen=True, slots=True)
+class ReporteRegistro:
+    chamado: Chamado
+    nome_morador: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReporteResumoRegistro:
+    """Projeção de leitura que não reconstrói o agregado completo."""
+
+    id_chamado: int
+    id_morador: int
+    nome_morador: str
+    protocolo: str
+    localizacao: str
+    status: StatusChamado
+    criado_em: datetime
+
+
 class RepositorioUsuarioMySQL:
     def __init__(self, conexao: MySQLConnection) -> None:
         self._conexao = conexao
@@ -338,32 +357,181 @@ class RepositorioChamadoMySQL:
             raise
         return chamado
 
-    def buscar_por_protocolo(self, protocolo: str) -> Chamado:
+    def buscar_por_protocolo(self, protocolo: str) -> ReporteRegistro:
         with _cursor(self._conexao, dicionario=True) as cursor:
             cursor.execute(
                 """
-                SELECT id, morador_id, protocolo, localizacao, descricao,
-                       status, criado_em
-                FROM chamado_mudanca
-                WHERE protocolo = %s
+                SELECT c.id, c.morador_id, c.protocolo, c.localizacao,
+                       c.descricao, c.status, c.criado_em,
+                       u.nome AS nome_morador
+                FROM chamado_mudanca AS c
+                INNER JOIN usuario AS u ON u.id = c.morador_id
+                WHERE c.protocolo = %s
                 """,
                 (protocolo,),
             )
             linha = cursor.fetchone()
         if linha is None:
             raise NaoEncontradoErro("Chamado não encontrado.")
-        fotos = self._listar_fotos(linha["id"])
-        return Chamado(
-            id_chamado=linha["id"],
-            id_morador=linha["morador_id"],
-            protocolo=linha["protocolo"],
-            localizacao=linha["localizacao"],
-            descricao=linha["descricao"],
-            status=StatusChamado(linha["status"]),
-            criado_em=_do_mysql(linha["criado_em"]),
-            _fotos=fotos,
-            _maximo_fotos=max(5, len(fotos)),
+        return ReporteRegistro(
+            chamado=self._mapear_chamado(
+                linha, self._listar_fotos(linha["id"])
+            ),
+            nome_morador=linha["nome_morador"],
         )
+
+    def buscar_por_id(self, id_chamado: int) -> Chamado:
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                """
+                SELECT id, morador_id, protocolo, localizacao, descricao,
+                       status, criado_em
+                FROM chamado_mudanca
+                WHERE id = %s
+                """,
+                (id_chamado,),
+            )
+            linha = cursor.fetchone()
+        if linha is None:
+            raise NaoEncontradoErro("Reporte não encontrado.")
+        return self._mapear_chamado(linha, self._listar_fotos(id_chamado))
+
+    def listar_paginado(
+        self,
+        *,
+        limite: int,
+        deslocamento: int,
+        id_morador: int | None = None,
+        protocolo: str = "",
+        nome_morador: str = "",
+        localizacao: str = "",
+        status: str | None = None,
+        criado_de: datetime | None = None,
+        criado_ate: datetime | None = None,
+    ) -> list[ReporteResumoRegistro]:
+        filtro, parametros = self._filtros_listagem(
+            id_morador=id_morador,
+            protocolo=protocolo,
+            nome_morador=nome_morador,
+            localizacao=localizacao,
+            status=status,
+            criado_de=criado_de,
+            criado_ate=criado_ate,
+        )
+        parametros.extend((limite, deslocamento))
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                f"""
+                SELECT c.id, c.morador_id, c.protocolo, c.localizacao,
+                       c.descricao, c.status, c.criado_em,
+                       u.nome AS nome_morador
+                FROM chamado_mudanca AS c
+                INNER JOIN usuario AS u ON u.id = c.morador_id
+                {filtro}
+                ORDER BY c.criado_em DESC, c.id DESC
+                LIMIT %s OFFSET %s
+                """,
+                tuple(parametros),
+            )
+            linhas = cursor.fetchall()
+        return [
+            ReporteResumoRegistro(
+                id_chamado=linha["id"],
+                id_morador=linha["morador_id"],
+                nome_morador=linha["nome_morador"],
+                protocolo=linha["protocolo"],
+                localizacao=linha["localizacao"],
+                status=StatusChamado(linha["status"]),
+                criado_em=_do_mysql(linha["criado_em"]),
+            )
+            for linha in linhas
+        ]
+
+    def contar(
+        self,
+        *,
+        id_morador: int | None = None,
+        protocolo: str = "",
+        nome_morador: str = "",
+        localizacao: str = "",
+        status: str | None = None,
+        criado_de: datetime | None = None,
+        criado_ate: datetime | None = None,
+    ) -> int:
+        filtro, parametros = self._filtros_listagem(
+            id_morador=id_morador,
+            protocolo=protocolo,
+            nome_morador=nome_morador,
+            localizacao=localizacao,
+            status=status,
+            criado_de=criado_de,
+            criado_ate=criado_ate,
+        )
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                f"""
+                SELECT COUNT(*) AS total
+                FROM chamado_mudanca AS c
+                INNER JOIN usuario AS u ON u.id = c.morador_id
+                {filtro}
+                """,
+                tuple(parametros),
+            )
+            linha = cursor.fetchone()
+        return int(linha["total"])
+
+    @staticmethod
+    def _filtros_listagem(
+        *,
+        id_morador: int | None,
+        protocolo: str,
+        nome_morador: str,
+        localizacao: str,
+        status: str | None,
+        criado_de: datetime | None,
+        criado_ate: datetime | None,
+    ) -> tuple[str, list[Any]]:
+        condicoes: list[str] = []
+        parametros: list[Any] = []
+        if id_morador is not None:
+            condicoes.append("c.morador_id = %s")
+            parametros.append(id_morador)
+        if protocolo:
+            condicoes.append("c.protocolo LIKE %s")
+            parametros.append(f"%{protocolo}%")
+        if nome_morador:
+            condicoes.append("u.nome LIKE %s")
+            parametros.append(f"%{nome_morador}%")
+        if localizacao:
+            condicoes.append("c.localizacao LIKE %s")
+            parametros.append(f"%{localizacao}%")
+        if status:
+            condicoes.append("c.status = %s")
+            parametros.append(status)
+        if criado_de is not None:
+            condicoes.append("c.criado_em >= %s")
+            parametros.append(_para_mysql(criado_de))
+        if criado_ate is not None:
+            condicoes.append("c.criado_em < %s")
+            parametros.append(_para_mysql(criado_ate))
+        clausula = f"WHERE {' AND '.join(condicoes)}" if condicoes else ""
+        return clausula, parametros
+
+    def buscar_foto(self, id_foto: int) -> FotoChamado:
+        with _cursor(self._conexao, dicionario=True) as cursor:
+            cursor.execute(
+                """
+                SELECT id, chamado_id, nome_original, nome_armazenado,
+                       mime_type, extensao, tamanho_bytes, criado_em
+                FROM foto_chamado
+                WHERE id = %s
+                """,
+                (id_foto,),
+            )
+            linha = cursor.fetchone()
+        if linha is None:
+            raise NaoEncontradoErro("Foto de reporte não encontrada.")
+        return self._mapear_foto(linha)
 
     def _listar_fotos(self, id_chamado: int) -> list[FotoChamado]:
         with _cursor(self._conexao, dicionario=True) as cursor:
@@ -378,19 +546,36 @@ class RepositorioChamadoMySQL:
                 (id_chamado,),
             )
             linhas = cursor.fetchall()
-        return [
-            FotoChamado(
-                id_foto=linha["id"],
-                id_chamado=linha["chamado_id"],
-                nome_original=linha["nome_original"],
-                nome_armazenado=linha["nome_armazenado"],
-                mime_type=linha["mime_type"],
-                extensao=linha["extensao"],
-                tamanho_bytes=linha["tamanho_bytes"],
-                criado_em=_do_mysql(linha["criado_em"]),
-            )
-            for linha in linhas
-        ]
+        return [self._mapear_foto(linha) for linha in linhas]
+
+    @staticmethod
+    def _mapear_foto(linha: dict[str, Any]) -> FotoChamado:
+        return FotoChamado(
+            id_foto=linha["id"],
+            id_chamado=linha["chamado_id"],
+            nome_original=linha["nome_original"],
+            nome_armazenado=linha["nome_armazenado"],
+            mime_type=linha["mime_type"],
+            extensao=linha["extensao"],
+            tamanho_bytes=linha["tamanho_bytes"],
+            criado_em=_do_mysql(linha["criado_em"]),
+        )
+
+    @staticmethod
+    def _mapear_chamado(
+        linha: dict[str, Any], fotos: list[FotoChamado]
+    ) -> Chamado:
+        return Chamado(
+            id_chamado=linha["id"],
+            id_morador=linha["morador_id"],
+            protocolo=linha["protocolo"],
+            localizacao=linha["localizacao"],
+            descricao=linha["descricao"],
+            status=StatusChamado(linha["status"]),
+            criado_em=_do_mysql(linha["criado_em"]),
+            _fotos=fotos,
+            _maximo_fotos=max(5, len(fotos)),
+        )
 
 
 class RepositorioVotacaoMySQL:

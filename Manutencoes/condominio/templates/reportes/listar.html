@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titulo %}Reportes{% endblock %}
+{% block conteudo %}
+<header class="cabecalho-pagina">
+    <div>
+        <p class="sobrelinha">Necessidades de mudança</p>
+        <h1>{% if usuario_atual.papel == 'MORADOR' %}Meus reportes{% else %}Reportes recebidos{% endif %}</h1>
+        <p>Acompanhe os reportes persistidos e consulte seus detalhes.</p>
+    </div>
+    {% if usuario_atual.papel == 'MORADOR' %}
+        <a class="botao" href="{{ url_for('reportes.criar_formulario') }}">Novo reporte</a>
+    {% endif %}
+</header>
+
+<p class="ajuda"><strong>{{ reportes.total_itens }}</strong> reporte(s) encontrado(s).</p>
+
+{% if reportes.itens %}
+<div class="grade-cartoes">
+    {% for item in reportes.itens %}
+    <article class="cartao">
+        <div class="cartao-topo">
+            <span class="badge">{{ item.status.value }}</span>
+            <span>#{{ item.id_chamado }}</span>
+        </div>
+        <h2><a href="{{ url_for('reportes.detalhar', protocolo=item.protocolo) }}">{{ item.localizacao }}</a></h2>
+        <dl class="dados-resumo">
+            <div><dt>Protocolo</dt><dd class="quebra-texto">{{ item.protocolo }}</dd></div>
+            <div><dt>Enviado em</dt><dd>{{ item.criado_em.strftime('%d/%m/%Y %H:%M') }}</dd></div>
+            {% if usuario_atual.papel in ['SINDICO', 'ADMINISTRADOR'] %}
+            <div><dt>Morador</dt><dd>{{ item.nome_morador }} · #{{ item.id_morador }}</dd></div>
+            {% endif %}
+        </dl>
+    </article>
+    {% endfor %}
+</div>
+
+{% if reportes.total_paginas > 1 %}
+<nav class="paginacao" aria-label="Paginação de reportes">
+    {% if reportes.pagina > 1 %}
+        <a class="botao botao-secundario" href="{{ url_for('reportes.listar', pagina=reportes.pagina - 1) }}">Anterior</a>
+    {% endif %}
+    <span>Página {{ reportes.pagina }} de {{ reportes.total_paginas }}</span>
+    {% if reportes.pagina < reportes.total_paginas %}
+        <a class="botao botao-secundario" href="{{ url_for('reportes.listar', pagina=reportes.pagina + 1) }}">Próxima</a>
+    {% endif %}
+</nav>
+{% endif %}
+{% else %}
+<section class="estado-vazio">
+    <h2>Nenhum reporte encontrado</h2>
+    {% if usuario_atual.papel == 'MORADOR' %}
+        <p>Seus reportes enviados aparecerão aqui.</p>
+        <a class="botao" href="{{ url_for('reportes.criar_formulario') }}">Enviar primeiro reporte</a>
+    {% else %}
+        <p>Os reportes enviados pelos moradores aparecerão aqui.</p>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

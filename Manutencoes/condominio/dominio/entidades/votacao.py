@@ -178,6 +178,10 @@ class Votacao:
     def computar_resultado(self, agora: datetime) -> Mapping[int, int]:
         if not self.esta_encerrada(agora):
             raise ConflitoErro("O resultado só é público após o encerramento.")
+        return self.contar_votos()
+
+    def contar_votos(self) -> Mapping[int, int]:
+        """Retorna a quantidade atual de votos por opção."""
         if any(opcao.id_opcao is None for opcao in self._opcoes):
             raise ValidacaoErro("As opções devem estar persistidas para gerar o resultado.")
         resultado = {opcao.id_opcao: 0 for opcao in self._opcoes}
