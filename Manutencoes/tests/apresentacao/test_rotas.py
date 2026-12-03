@@ -22,6 +22,9 @@ class ControladorHTTPFake:
     def __init__(self) -> None:
         self.chamadas = []
         self.erro = None
+        self.id_opcao_votada = None
+        self.votacao_encerrada = False
+        self.erro_voto = None
 
     def _registrar(self, nome, *args):
         self.chamadas.append((nome, args))
@@ -97,17 +100,24 @@ class ControladorHTTPFake:
 
     def detalhar_votacao(self, id_votacao, ator):
         self._registrar("detalhar_votacao", id_votacao, ator)
+        status = (
+            StatusVotacao.ENCERRADA
+            if self.votacao_encerrada
+            else StatusVotacao.ABERTA
+        )
+        resultado = {3: 1} if self.votacao_encerrada else None
         return SimpleNamespace(
             id_votacao=id_votacao,
             data_inicio=datetime.fromisoformat("2026-12-01T12:00:00-03:00"),
             data_fim=datetime.fromisoformat("2026-12-20T18:30:00-03:00"),
-            status=StatusVotacao.ABERTA,
+            status=status,
             opcoes=(SimpleNamespace(
                 id_opcao=3,
                 id_manutencao=7,
                 titulo_manutencao="Elevador",
             ),),
-            resultado=None,
+            resultado=resultado,
+            id_opcao_votada=self.id_opcao_votada,
         )
 
     def levantar_votacao_prioridade(self, entrada, ator):
@@ -116,8 +126,8 @@ class ControladorHTTPFake:
 
     def registrar_voto(self, id_votacao, id_opcao, ator):
         self._registrar("registrar_voto", id_votacao, id_opcao, ator)
-        return SimpleNamespace(id_voto=10)
-
+        if self.erro_voto is not None:
+            raise self.erro_voto
 
 class RotasTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -325,6 +335,53 @@ class RotasTest(unittest.TestCase):
                 "/identidade", data={"usuario_id": "1"}
             )
             self.assertEqual(resposta.status_code, 400)
+
+    def test_morador_abre_formulario_reporte_e_envia_com_protocolo(self):
+        self.identificar(1)
+        get_resp = self.cliente.get("/reportes/novo")
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertIn(b'enctype="multipart/form-data"', get_resp.data)
+        self.assertIn(b'name="fotos[]"', get_resp.data)
+
+    def test_gestor_nao_acessa_reporte(self):
+        self.identificar(5)
+        self.controlador.erro = PermissaoErro(
+            "O usuário não pode executar esta operação."
+        )
+        self.assertEqual(self.cliente.get("/reportes/novo").status_code, 403)
+
+    def test_morador_ve_formulario_apenas_em_votacao_aberta_sem_voto(self):
+        self.identificar(1)
+        resposta = self.cliente.get("/votacoes/2")
+        self.assertIn(b'name="opcao_id"', resposta.data)
+        self.assertIn(b"Registrar voto", resposta.data)
+        self.assertNotIn(b"voto(s)", resposta.data)
+
+    def test_morador_que_ja_votou_nao_ve_novo_formulario(self):
+        self.identificar(1)
+        self.controlador.id_opcao_votada = 3
+        resposta = self.cliente.get("/votacoes/2")
+        self.assertNotIn(b'name="opcao_id"', resposta.data)
+        self.assertIn(b"Seu voto", resposta.data)
+
+    def test_votacao_encerrada_mostra_resultado_aos_dois_papeis(self):
+        self.controlador.votacao_encerrada = True
+        for id_usuario in (1, 5):
+            with self.subTest(id_usuario=id_usuario):
+                self.identificar(id_usuario)
+                resposta = self.cliente.get("/votacoes/2")
+                self.assertIn(b"Resultado final consolidado", resposta.data)
+                self.assertIn(b"1 voto(s)", resposta.data)
+                self.assertNotIn(b"Registrar voto", resposta.data)
+
+    def test_opcao_alheia_retorna_detalhe_com_400(self):
+        self.identificar(1)
+        self.controlador.erro_voto = ValidacaoErro(
+            "A opção não pertence à votação."
+        )
+        resposta = self.cliente.post("/votacoes/2/votos", data={"opcao_id": "999"})
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn("A opção não pertence à votação".encode(), resposta.data)
 
 
 if __name__ == "__main__":

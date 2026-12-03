@@ -286,13 +286,27 @@ class ControladorCondominio:
     def detalhar_votacao(self, id_votacao: int, ator: Ator) -> VotacaoDetalhe:
         agora = self._agora()
         with self._fabrica_uow() as uow:
-            self._obter_usuario_autorizado(uow, ator)
+            usuario = self._obter_usuario_autorizado(uow, ator)
             votacao = uow.votacoes.buscar_por_id(id_votacao)
             manutencoes = uow.manutencoes.buscar_por_ids(
                 tuple(item.id_manutencao for item in votacao.opcoes)
             )
         titulos = {item.id_manutencao: item.titulo for item in manutencoes}
-        return self._votacao_detalhe(votacao, agora, titulos)
+        id_opcao_votada = next(
+            (
+                voto.id_opcao
+                for voto in votacao.votos
+                if usuario.papel == "MORADOR"
+                and voto.id_morador == usuario.id_usuario
+            ),
+            None,
+        )
+        return self._votacao_detalhe(
+            votacao,
+            agora,
+            titulos,
+            id_opcao_votada=id_opcao_votada,
+        )
 
     def registrar_voto(
         self, id_votacao: int, id_opcao: int, ator: Ator
@@ -411,6 +425,8 @@ class ControladorCondominio:
         votacao: Votacao,
         agora: datetime,
         titulos_manutencao: Mapping[int, str],
+        *,
+        id_opcao_votada: int | None = None,
     ) -> VotacaoDetalhe:
         status = votacao.status(agora)
         resultado = (
@@ -432,4 +448,5 @@ class ControladorCondominio:
                 for item in votacao.opcoes
             ),
             resultado=resultado,
+            id_opcao_votada=id_opcao_votada,
         )

@@ -139,7 +139,13 @@ class ControladorCondominioTest(unittest.TestCase):
         )
         consultado = self.controlador.detalhar_votacao(detalhe.id_votacao, Ator(1))
         self.assertEqual(consultado.opcoes[0].titulo_manutencao, "Elevador")
+        self.assertIsNone(consultado.id_opcao_votada)
         self.controlador.registrar_voto(detalhe.id_votacao, detalhe.opcoes[0].id_opcao, Ator(1))
+        consultado_apos_voto = self.controlador.detalhar_votacao(detalhe.id_votacao, Ator(1))
+        self.assertEqual(consultado_apos_voto.id_opcao_votada, detalhe.opcoes[0].id_opcao)
+        self.assertIsNone(consultado_apos_voto.resultado)
+        consultado_outro_ator = self.controlador.detalhar_votacao(detalhe.id_votacao, Ator(2))
+        self.assertIsNone(consultado_outro_ator.id_opcao_votada)
         with self.assertRaises(ConflitoErro):
             self.controlador.registrar_voto(detalhe.id_votacao, detalhe.opcoes[1].id_opcao, Ator(1))
         with self.assertRaises(ConflitoErro):

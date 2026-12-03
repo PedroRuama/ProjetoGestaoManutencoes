@@ -1,15 +1,80 @@
 {% extends "base.html" %}
 {% block titulo %}{{ manutencao.titulo }}{% endblock %}
 {% block conteudo %}
-<nav class="migalhas" aria-label="Navegação estrutural"><a href="{{ url_for('manutencoes.listar') }}">Manutenções</a><span aria-hidden="true">/</span><span>{{ manutencao.titulo }}</span></nav>
-<header class="cabecalho-pagina"><div><p class="sobrelinha">Manutenção #{{ manutencao.id_manutencao }}</p><h1>{{ manutencao.titulo }}</h1><span class="badge badge-{{ manutencao.status.value|lower }}">{{ manutencao.status.value|replace('_', ' ') }}</span></div></header>
-<section class="painel"><h2>Dados do cronograma</h2><dl class="dados-detalhe"><div><dt>Tipo</dt><dd>{{ manutencao.tipo }}</dd></div><div><dt>Data prevista</dt><dd>{{ manutencao.data_prevista.strftime('%d/%m/%Y') }}</dd></div><div><dt>Prazo final</dt><dd>{{ manutencao.prazo_estimado.strftime('%d/%m/%Y') }}</dd></div><div class="linha-completa"><dt>Descrição</dt><dd>{{ manutencao.descricao }}</dd></div></dl></section>
-<section class="painel"><div class="titulo-secao"><h2>Documentos</h2><span>{{ manutencao.documentos|length }} arquivo(s)</span></div>
-{% if manutencao.documentos %}<ul class="lista-documentos">{% for documento in manutencao.documentos %}<li><div><strong>{{ documento.nome_original }}</strong><span>{{ 'Orçamento' if documento.tipo_documento.value == 'ORCAMENTO' else 'Nota fiscal' }} · {{ (documento.tamanho_bytes / 1048576)|round(2) }} MiB</span></div><div class="acoes-inline"><span class="badge">{{ 'Público' if documento.publico else 'Interno' }}</span><a class="botao botao-secundario" href="{{ url_for('manutencoes.baixar_documento', id_documento=documento.id_documento) }}">Baixar</a></div></li>{% endfor %}</ul>{% else %}<p class="estado-inline">Nenhum documento anexado.</p>{% endif %}
+<nav class="migalhas" aria-label="Navegação estrutural">
+    <a href="{{ url_for('manutencoes.listar') }}">Manutenções</a>
+    <span aria-hidden="true">/</span><span>{{ manutencao.titulo }}</span>
+</nav>
+<header class="cabecalho-pagina">
+    <div>
+        <p class="sobrelinha">Manutenção #{{ manutencao.id_manutencao }}</p>
+        <h1>{{ manutencao.titulo }}</h1>
+        <span class="badge badge-{{ manutencao.status.value|lower }}">{{ manutencao.status.value|replace('_', ' ') }}</span>
+    </div>
+</header>
+<section class="painel">
+    <h2>Dados do cronograma</h2>
+    <dl class="dados-detalhe">
+        <div><dt>Tipo</dt><dd>{{ manutencao.tipo }}</dd></div>
+        <div><dt>Data prevista</dt><dd>{{ manutencao.data_prevista.strftime('%d/%m/%Y') }}</dd></div>
+        <div><dt>Prazo final</dt><dd>{{ manutencao.prazo_estimado.strftime('%d/%m/%Y') }}</dd></div>
+        <div class="linha-completa"><dt>Descrição</dt><dd>{{ manutencao.descricao }}</dd></div>
+    </dl>
+</section>
+<section class="painel">
+    <div class="titulo-secao">
+        <h2>Documentos</h2>
+        <span>{{ manutencao.documentos|length }} arquivo(s)</span>
+    </div>
+    {% if manutencao.documentos %}
+        <ul class="lista-documentos">
+            {% for documento in manutencao.documentos %}
+                <li>
+                    <div>
+                        <strong>{{ documento.nome_original }}</strong>
+                        <span>{{ 'Orçamento' if documento.tipo_documento.value == 'ORCAMENTO' else 'Nota fiscal' }} · {{ (documento.tamanho_bytes / 1048576)|round(2) }} MiB</span>
+                    </div>
+                    <div class="acoes-inline">
+                        <span class="badge">{{ 'Público' if documento.publico else 'Interno' }}</span>
+                        <a class="botao botao-secundario" href="{{ url_for('manutencoes.baixar_documento', id_documento=documento.id_documento) }}">Baixar</a>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="estado-inline">Nenhum documento anexado.</p>
+    {% endif %}
 </section>
 {% if usuario_atual and usuario_atual.papel in ['SINDICO', 'ADMINISTRADOR'] %}
-<section class="painel"><h2>Anexar documento</h2><p>PDF, JPG/JPEG ou PNG, até 10 MiB.</p>
-{% if erro_documento %}<div class="alerta alerta-erro" role="alert"><strong>Arquivo não anexado.</strong> {{ erro_documento }}</div>{% endif %}
-<form class="formulario" method="post" enctype="multipart/form-data" action="{{ url_for('manutencoes.anexar_documento', id_manutencao=manutencao.id_manutencao) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="campo"><label for="tipo_documento">Classificação</label><select id="tipo_documento" name="tipo_documento" required><option value="">Selecione</option><option value="ORCAMENTO" {% if dados_documento.get('tipo_documento') == 'ORCAMENTO' %}selected{% endif %}>Orçamento</option><option value="NOTA_FISCAL" {% if dados_documento.get('tipo_documento') == 'NOTA_FISCAL' %}selected{% endif %}>Nota fiscal</option></select></div><div class="campo"><label for="arquivo">Arquivo</label><input id="arquivo" name="arquivo" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required><small>O conteúdo será verificado no servidor. Selecione novamente após um erro.</small></div><label class="campo-checkbox"><input name="publico" type="checkbox" value="on" {% if dados_documento.get('publico', True) %}checked{% endif %}><span>Disponibilizar aos moradores</span></label><button class="botao" type="submit">Anexar documento</button></form></section>
+<section class="painel">
+    <h2>Anexar documento</h2>
+    <p>PDF, JPG/JPEG ou PNG, até 10 MiB.</p>
+    {% if erro_documento %}
+        <div class="alerta alerta-erro" role="alert">
+            <strong>Arquivo não anexado.</strong> {{ erro_documento }}
+        </div>
+    {% endif %}
+    <form class="formulario" method="post" enctype="multipart/form-data" action="{{ url_for('manutencoes.anexar_documento', id_manutencao=manutencao.id_manutencao) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="campo">
+            <label for="tipo_documento">Classificação</label>
+            <select id="tipo_documento" name="tipo_documento" required>
+                <option value="">Selecione</option>
+                <option value="ORCAMENTO" {% if dados_documento.get('tipo_documento') == 'ORCAMENTO' %}selected{% endif %}>Orçamento</option>
+                <option value="NOTA_FISCAL" {% if dados_documento.get('tipo_documento') == 'NOTA_FISCAL' %}selected{% endif %}>Nota fiscal</option>
+            </select>
+        </div>
+        <div class="campo">
+            <label for="arquivo">Arquivo</label>
+            <input id="arquivo" name="arquivo" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
+            <small>O conteúdo será verificado no servidor. Selecione novamente após um erro.</small>
+        </div>
+        <label class="campo-checkbox">
+            <input name="publico" type="checkbox" value="on" {% if dados_documento.get('publico', True) %}checked{% endif %}>
+            <span>Disponibilizar aos moradores</span>
+        </label>
+        <button class="botao" type="submit">Anexar documento</button>
+    </form>
+</section>
 {% endif %}
 {% endblock %}

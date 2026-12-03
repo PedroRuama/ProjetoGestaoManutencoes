@@ -85,6 +85,9 @@ fieldset { min-width: 0; padding: 1rem; border: 1px solid var(--cor-borda); bord
 .opcao-selecao small { display: block; color: var(--cor-suave); }
 .estado-vazio { padding: 2rem; text-align: center; }
 .estado-inline { color: var(--cor-suave); }
+.confirmacao { max-width: 42rem; margin-inline: auto; text-align: center; }
+.protocolo { padding: 1rem; overflow-wrap: anywhere; border: 1px dashed var(--cor-primaria); border-radius: .45rem; background: #ecfeff; font-size: 1.15rem; letter-spacing: .03em; }
+.opcao-votada { margin-inline: -.5rem; padding-inline: .5rem !important; border-radius: .45rem; background: #f0fdf4; }
 @media (max-width: 48rem) {
     .barra, .cabecalho-pagina, .identidade, .lista-documentos li, .lista-opcoes li { align-items: stretch; flex-direction: column; }
     .cabecalho nav { width: 100%; }

@@ -133,6 +133,7 @@ class VotacaoDetalhe:
     status: StatusVotacao
     opcoes: tuple[OpcaoVotacaoResumo, ...]
     resultado: Mapping[int, int] | None
+    id_opcao_votada: int | None
 
 
 @dataclass(frozen=True, slots=True)

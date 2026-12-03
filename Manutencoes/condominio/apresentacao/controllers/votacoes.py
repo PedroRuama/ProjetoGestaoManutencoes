@@ -3,7 +3,7 @@
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from condominio.aplicacao import Ator, VotacaoPrioridadeEntrada
-from condominio.dominio import ValidacaoErro
+from condominio.dominio import ConflitoErro, ValidacaoErro
 from condominio.apresentacao.dependencias import obter_controlador
 from condominio.apresentacao.identidade import obter_ator_atual
 from condominio.apresentacao.parsers import datetime_formulario, inteiro_formulario
@@ -30,6 +30,18 @@ def _contexto_criacao_votacao(
     }
 
 
+def _contexto_detalhe_votacao(
+    id_votacao: int,
+    ator: Ator,
+    *,
+    erro_voto: str | None = None,
+) -> dict[str, object]:
+    return {
+        "votacao": obter_controlador().detalhar_votacao(id_votacao, ator),
+        "erro_voto": erro_voto,
+    }
+
+
 @votacoes_bp.get("/votacoes")
 def listar() -> str:
     votacoes = obter_controlador().listar_votacoes(obter_ator_atual())
@@ -38,10 +50,11 @@ def listar() -> str:
 
 @votacoes_bp.get("/votacoes/<int:id_votacao>")
 def detalhar(id_votacao: int) -> str:
-    votacao = obter_controlador().detalhar_votacao(
-        id_votacao, obter_ator_atual()
+    ator = obter_ator_atual()
+    return render_template(
+        "votacoes/detalhar.html",
+        **_contexto_detalhe_votacao(id_votacao, ator),
     )
-    return render_template("votacoes/detalhar.html", votacao=votacao)
 
 
 @votacoes_bp.get("/sindico/votacoes/nova")
@@ -87,10 +100,26 @@ def criar():
 
 @votacoes_bp.post("/votacoes/<int:id_votacao>/votos")
 def votar(id_votacao: int):
-    id_opcao = inteiro_formulario(request.form.get("opcao_id"), "Opção")
-    obter_controlador().registrar_voto(
-        id_votacao, id_opcao, obter_ator_atual()
-    )
+    ator = obter_ator_atual()
+    controlador = obter_controlador()
+    controlador.validar_acesso_morador(ator)
+    try:
+        id_opcao = inteiro_formulario(request.form.get("opcao_id"), "Opção")
+        controlador.registrar_voto(id_votacao, id_opcao, ator)
+    except ValidacaoErro as erro:
+        return render_template(
+            "votacoes/detalhar.html",
+            **_contexto_detalhe_votacao(
+                id_votacao, ator, erro_voto=str(erro)
+            ),
+        ), 400
+    except ConflitoErro as erro:
+        return render_template(
+            "votacoes/detalhar.html",
+            **_contexto_detalhe_votacao(
+                id_votacao, ator, erro_voto=str(erro)
+            ),
+        ), 409
     flash("Voto registrado com sucesso.", "sucesso")
     return redirect(
         url_for("votacoes.detalhar", id_votacao=id_votacao)
