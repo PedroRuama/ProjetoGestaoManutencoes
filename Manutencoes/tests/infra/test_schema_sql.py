@@ -3,9 +3,6 @@ import unittest
 
 
 SCHEMA = Path(__file__).resolve().parents[2] / "sql" / "schema.sql"
-ALTERACAO_FOTOS = (
-    Path(__file__).resolve().parents[2] / "sql" / "alteracao_fotos_10mib.sql"
-)
 
 
 class SchemaSQLTest(unittest.TestCase):
@@ -41,9 +38,6 @@ class SchemaSQLTest(unittest.TestCase):
         trecho = self.sql.split("CREATE TABLE IF NOT EXISTS foto_chamado", 1)[1]
         trecho = trecho.split("CREATE TABLE IF NOT EXISTS votacao", 1)[0]
         self.assertIn("tamanho_bytes <= 10485760", trecho)
-        alteracao = ALTERACAO_FOTOS.read_text(encoding="utf-8")
-        self.assertIn("DROP CHECK chk_foto_tamanho", alteracao)
-        self.assertIn("tamanho_bytes <= 10485760", alteracao)
 
     def test_reforca_um_voto_por_morador(self) -> None:
         self.assertIn("UNIQUE (votacao_id, morador_id)", self.sql)

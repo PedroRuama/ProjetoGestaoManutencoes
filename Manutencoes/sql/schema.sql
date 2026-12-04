@@ -1,6 +1,3 @@
--- Schema manual do MVP de Gestão de Manutenções
--- Aplicação: phpMyAdmin / MySQL 8+
--- Este arquivo não é executado automaticamente pela aplicação.
 
 CREATE DATABASE IF NOT EXISTS condominio_manutencoes
     CHARACTER SET utf8mb4
